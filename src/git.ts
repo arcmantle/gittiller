@@ -32,6 +32,19 @@ export interface CommitInfo {
 	subject: string;
 }
 
+export interface RefBadge {
+	name: string;
+	kind: 'head' | 'local' | 'remote' | 'tag';
+}
+
+export interface GraphCommitInfo extends CommitInfo {
+	parents: string[];
+	refs: RefBadge[];
+	authorEmail: string;
+	isoDate: string;
+	body: string;
+}
+
 export interface BranchInfo {
 	name: string;
 	fullName: string;
@@ -168,6 +181,118 @@ export async function getCommits(
 	} catch {
 		return [];
 	}
+}
+
+export async function getGraphCommits(
+	repoPath: string,
+	options: {
+		limit?: number;
+		skip?: number;
+		ref?: string;
+		search?: string;
+	} = {}
+): Promise<GraphCommitInfo[]> {
+	const limit = options.limit ?? 150;
+	const skip = options.skip ?? 0;
+	try {
+		const args = [
+			'log',
+			'--topo-order',
+			'--decorate=full',
+			'--format=%H%x1f%h%x1f%P%x1f%D%x1f%an%x1f%ae%x1f%ar%x1f%aI%x1f%s%x1f%b%x1e',
+			'-n',
+			String(limit),
+			`--skip=${skip}`,
+		];
+		if (options.search && options.search.trim().length > 0) {
+			args.push('--regexp-ignore-case', `--grep=${options.search.trim()}`);
+		}
+		if (options.ref && options.ref.trim().length > 0) {
+			args.push(options.ref.trim());
+		} else {
+			args.push('--all');
+		}
+		args.push('--');
+
+		const output = await runGit(repoPath, args);
+		return output
+			.split('\x1e')
+			.map((record) => record.replace(/^\n+/, ''))
+			.filter((record) => record.length > 0)
+			.map((record) => {
+				const [
+					hash,
+					shortHash,
+					parentsRaw,
+					decorationsRaw,
+					author,
+					authorEmail,
+					relativeDate,
+					isoDate,
+					subject,
+					body,
+				] = record.split('\x1f');
+				const parents = (parentsRaw ?? '').trim()
+					? (parentsRaw ?? '').trim().split(' ')
+					: [];
+				const refs = parseFullDecorations(decorationsRaw ?? '');
+				return {
+					hash: hash ?? '',
+					shortHash: shortHash ?? '',
+					parents,
+					refs,
+					author: author ?? '',
+					authorEmail: authorEmail ?? '',
+					relativeDate: relativeDate ?? '',
+					isoDate: isoDate ?? '',
+					subject: subject ?? '',
+					body: (body ?? '').trim(),
+				};
+			});
+	} catch {
+		return [];
+	}
+}
+
+export function parseFullDecorations(raw: string): RefBadge[] {
+	const trimmed = raw.trim();
+	if (!trimmed) {
+		return [];
+	}
+	const badges: RefBadge[] = [];
+	for (const part of trimmed.split(',')) {
+		const token = part.trim();
+		if (!token) {
+			continue;
+		}
+		if (token.startsWith('HEAD -> ')) {
+			const target = token.slice('HEAD -> '.length).trim();
+			const name = target.startsWith('refs/heads/')
+				? target.slice('refs/heads/'.length)
+				: target;
+			badges.push({ name, kind: 'head' });
+		} else if (token === 'HEAD') {
+			badges.push({ name: 'HEAD', kind: 'head' });
+		} else if (token.startsWith('tag: ')) {
+			const target = token.slice('tag: '.length).trim();
+			const name = target.startsWith('refs/tags/')
+				? target.slice('refs/tags/'.length)
+				: target;
+			badges.push({ name, kind: 'tag' });
+		} else if (token.startsWith('refs/heads/')) {
+			badges.push({ name: token.slice('refs/heads/'.length), kind: 'local' });
+		} else if (token.startsWith('refs/remotes/')) {
+			const name = token.slice('refs/remotes/'.length);
+			if (!name.endsWith('/HEAD')) {
+				badges.push({ name, kind: 'remote' });
+			}
+		} else if (token.startsWith('refs/stash')) {
+			// Skip stash ref from branch pills
+		} else {
+			badges.push({ name: token, kind: 'local' });
+		}
+	}
+	return badges;
 }
 
 export async function getBranches(repoPath: string): Promise<BranchInfo[]> {

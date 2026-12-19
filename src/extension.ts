@@ -5,6 +5,7 @@ import {
 	GitViewContentProvider,
 } from './contentProvider';
 import { GitViewDecorationProvider } from './decorationProvider';
+import { CommitGraphManager } from './graphPanel';
 import { RepoWatcher } from './repoWatcher';
 import {
 	checkoutBranch,
@@ -33,6 +34,7 @@ function errorMessage(error: unknown): string {
 export interface GitViewApi {
 	provider: GitViewTreeProvider;
 	treeView: vscode.TreeView<import('./treeProvider').GitViewNode>;
+	graphManager: CommitGraphManager;
 }
 
 export function activate(context: vscode.ExtensionContext): GitViewApi {
@@ -41,12 +43,15 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 	log('GitView activated');
 
 	let provider: GitViewTreeProvider;
+	let graphManager: CommitGraphManager;
 	const repoWatcher = new RepoWatcher((repoPath) => {
 		void provider.refreshRepo(repoPath);
+		void graphManager.refreshRepo(repoPath);
 	}, log);
 	provider = new GitViewTreeProvider(log, (repoPaths) => {
 		void repoWatcher.syncRepos(repoPaths);
 	});
+	graphManager = new CommitGraphManager(provider.cache);
 	const contentProvider = new GitViewContentProvider();
 	const decorationProvider = new GitViewDecorationProvider();
 
@@ -55,9 +60,39 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		showCollapseAll: true,
 	});
 
+	async function pickRepoPath(node?: RepoNode | GroupNode): Promise<{ repoPath: string; repoName?: string } | undefined> {
+		if (node?.kind === 'repo') {
+			return { repoPath: node.repo.path, repoName: node.repo.name };
+		}
+		if (node?.kind === 'group') {
+			return { repoPath: node.repoPath };
+		}
+		const repos = provider.getDiscoveredRepos();
+		if (repos.length === 1) {
+			return { repoPath: repos[0].path, repoName: repos[0].name };
+		}
+		if (repos.length > 1) {
+			const picked = await vscode.window.showQuickPick(
+				repos.map((r) => ({
+					label: r.name,
+					description: r.branch,
+					detail: r.path,
+					repoPath: r.path,
+					repoName: r.name,
+				})),
+				{ placeHolder: 'Select repository' }
+			);
+			if (picked) {
+				return { repoPath: picked.repoPath, repoName: picked.repoName };
+			}
+		}
+		return undefined;
+	}
+
 	context.subscriptions.push(
 		output,
 		repoWatcher,
+		graphManager,
 		treeView,
 		vscode.workspace.registerTextDocumentContentProvider(GITVIEW_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
@@ -68,37 +103,24 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 		}),
 		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
+		vscode.commands.registerCommand('gitview.openCommitGraph', async (node?: RepoNode | GroupNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			await graphManager.open(target.repoPath, target.repoName);
+		}),
 		vscode.commands.registerCommand('gitview.loadMoreCommits', (node: LoadMoreCommitsNode) => {
 			if (node && node.kind === 'loadMoreCommits') {
 				provider.loadMoreCommits(node);
 			}
 		}),
 		vscode.commands.registerCommand('gitview.switchBranch', async (node?: RepoNode | GroupNode) => {
-			let repoPath: string | undefined;
-			if (node?.kind === 'repo') {
-				repoPath = node.repo.path;
-			} else if (node?.kind === 'group') {
-				repoPath = node.repoPath;
-			} else {
-				const repos = provider.getDiscoveredRepos();
-				if (repos.length === 1) {
-					repoPath = repos[0].path;
-				} else if (repos.length > 1) {
-					const pickedRepo = await vscode.window.showQuickPick(
-						repos.map((r) => ({
-							label: r.name,
-							description: r.branch,
-							detail: r.path,
-							repoPath: r.path,
-						})),
-						{ placeHolder: 'Select repository' }
-					);
-					repoPath = pickedRepo?.repoPath;
-				}
-			}
-			if (!repoPath) {
+			const target = await pickRepoPath(node);
+			if (!target) {
 				return;
 			}
+			const { repoPath } = target;
 			const branches = await provider.cache.getBranches(repoPath);
 			if (branches.length === 0) {
 				vscode.window.showInformationMessage('No branches found in repository.');
@@ -247,7 +269,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		})
 	);
 
-	return { provider, treeView };
+	return { provider, treeView, graphManager };
 }
 
 export function deactivate(): void {

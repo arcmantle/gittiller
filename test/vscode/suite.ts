@@ -87,6 +87,13 @@ export async function run(): Promise<void> {
 	assert.strictEqual(commitFiles[0].kind, 'changedFile');
 	await vscode.commands.executeCommand('gitview.openFileDiff', commitFiles[0]);
 
+	// Verify Commit Graph webview opens cleanly for eye-share
+	await vscode.commands.executeCommand('gitview.openCommitGraph', eyeShare);
+	const graphPanel = api.graphManager.getOpenPanel(eyeShare.repo.path);
+	assert.ok(graphPanel, 'Expected Commit Graph webview panel to be open for eye-share');
+	assert.strictEqual(graphPanel.title, 'Git Graph: eye-share');
+	graphPanel.dispose();
+
 	// Verify commands work in Extension Host
 	await vscode.commands.executeCommand('gitview.copyCommitHash', firstCommit);
 	const clipboardText = await vscode.env.clipboard.readText();
