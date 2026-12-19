@@ -190,24 +190,58 @@ export async function getGraphCommits(
 		skip?: number;
 		ref?: string;
 		search?: string;
+		author?: string;
+		since?: string;
+		sha?: string;
 	} = {}
 ): Promise<GraphCommitInfo[]> {
 	const limit = options.limit ?? 150;
 	const skip = options.skip ?? 0;
+	const shaFilter = options.sha?.trim().toLowerCase() ?? '';
+	if (shaFilter && !/^[0-9a-f]+$/.test(shaFilter)) {
+		return [];
+	}
+
 	try {
 		const args = [
 			'log',
 			'--topo-order',
 			'--decorate=full',
 			'--format=%H%x1f%h%x1f%P%x1f%D%x1f%an%x1f%ae%x1f%ar%x1f%aI%x1f%s%x1f%b%x1e',
-			'-n',
-			String(limit),
-			`--skip=${skip}`,
 		];
+
+		let exactShaResolved = false;
+		if (shaFilter.length >= 4 && shaFilter.length <= 40) {
+			try {
+				const resolved = (
+					await runGit(repoPath, ['rev-parse', '--verify', '--quiet', `${shaFilter}^{commit}`])
+				).trim();
+				if (resolved) {
+					args.push('-n', '1');
+					exactShaResolved = true;
+				}
+			} catch {
+				// Prefix may be ambiguous or not found; fall back to scanning commits
+			}
+		}
+
+		if (!exactShaResolved) {
+			args.push('-n', String(limit), `--skip=${skip}`);
+		}
+
 		if (options.search && options.search.trim().length > 0) {
 			args.push('--regexp-ignore-case', `--grep=${options.search.trim()}`);
 		}
-		if (options.ref && options.ref.trim().length > 0) {
+		if (options.author && options.author.trim().length > 0) {
+			args.push('--regexp-ignore-case', `--author=${options.author.trim()}`);
+		}
+		if (options.since && options.since.trim().length > 0) {
+			args.push(`--since=${options.since.trim()}`);
+		}
+
+		if (exactShaResolved) {
+			args.push(shaFilter);
+		} else if (options.ref && options.ref.trim().length > 0) {
 			args.push(options.ref.trim());
 		} else {
 			args.push('--all');
@@ -215,7 +249,7 @@ export async function getGraphCommits(
 		args.push('--');
 
 		const output = await runGit(repoPath, args);
-		return output
+		const commits = output
 			.split('\x1e')
 			.map((record) => record.replace(/^\n+/, ''))
 			.filter((record) => record.length > 0)
@@ -249,6 +283,11 @@ export async function getGraphCommits(
 					body: (body ?? '').trim(),
 				};
 			});
+
+		if (shaFilter && !exactShaResolved) {
+			return commits.filter((c) => c.hash.toLowerCase().startsWith(shaFilter));
+		}
+		return commits;
 	} catch {
 		return [];
 	}

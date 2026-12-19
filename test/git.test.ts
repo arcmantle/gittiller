@@ -11,6 +11,7 @@ import {
 	getCommitFiles,
 	getCommits,
 	getFileContentAtRef,
+	getGraphCommits,
 	getStashes,
 	getStashFiles,
 	getTags,
@@ -104,5 +105,31 @@ describe('gitview git operations', () => {
 		expect(stashes).toHaveLength(1);
 		await stashPop(repoDir, 'stash@{0}');
 		expect(await getStashes(repoDir)).toHaveLength(0);
+	});
+
+	it('filters graph commits by message, author, date, and SHA prefix', async () => {
+		const repoDir = await createTempRepo();
+		await runGit(repoDir, ['config', 'user.name', 'Alice Dev']);
+		await fs.writeFile(path.join(repoDir, 'a.txt'), 'a\n');
+		await runGit(repoDir, ['add', 'a.txt']);
+		await runGit(repoDir, ['commit', '-m', 'Add feature alpha']);
+
+		const bySearch = await getGraphCommits(repoDir, { search: 'alpha' });
+		expect(bySearch).toHaveLength(1);
+		expect(bySearch[0].subject).toBe('Add feature alpha');
+
+		const byAuthor = await getGraphCommits(repoDir, { author: 'alice' });
+		expect(byAuthor).toHaveLength(1);
+		expect(byAuthor[0].author).toBe('Alice Dev');
+
+		const bySince = await getGraphCommits(repoDir, { since: '1 day ago' });
+		expect(bySince).toHaveLength(2);
+
+		const bySha = await getGraphCommits(repoDir, { sha: bySearch[0].hash.slice(0, 7) });
+		expect(bySha).toHaveLength(1);
+		expect(bySha[0].hash).toBe(bySearch[0].hash);
+
+		const byBadSha = await getGraphCommits(repoDir, { sha: 'zzzz' });
+		expect(byBadSha).toHaveLength(0);
 	});
 });

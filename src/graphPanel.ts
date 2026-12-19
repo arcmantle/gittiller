@@ -11,7 +11,7 @@ const PAGE_SIZE = 150;
 type WebviewMessage =
 	| { type: 'ready' }
 	| { type: 'refresh' }
-	| { type: 'filter'; ref: string; search: string }
+	| { type: 'filter'; ref: string; search: string; author: string; since: string; sha: string }
 	| { type: 'loadMore' }
 	| { type: 'selectCommit'; hash: string }
 	| { type: 'copyHash'; hash: string }
@@ -23,6 +23,9 @@ interface PanelState {
 	repoName: string;
 	ref: string;
 	search: string;
+	author: string;
+	since: string;
+	sha: string;
 	limit: number;
 }
 
@@ -55,6 +58,9 @@ export class CommitGraphManager implements vscode.Disposable {
 			repoName: name,
 			ref: '',
 			search: '',
+			author: '',
+			since: '',
+			sha: '',
 			limit: PAGE_SIZE,
 		};
 		this.panels.set(repoPath, state);
@@ -103,6 +109,9 @@ export class CommitGraphManager implements vscode.Disposable {
 			case 'filter': {
 				state.ref = msg.ref;
 				state.search = msg.search;
+				state.author = msg.author;
+				state.since = msg.since;
+				state.sha = msg.sha;
 				state.limit = PAGE_SIZE;
 				await this.sendGraphData(state);
 				break;
@@ -145,6 +154,9 @@ export class CommitGraphManager implements vscode.Disposable {
 				limit: state.limit + 1,
 				ref: state.ref || undefined,
 				search: state.search || undefined,
+				author: state.author || undefined,
+				since: state.since || undefined,
+				sha: state.sha || undefined,
 			}),
 			this.cache.getBranches(state.repoPath),
 		]);
@@ -158,6 +170,9 @@ export class CommitGraphManager implements vscode.Disposable {
 			repoName: state.repoName,
 			ref: state.ref,
 			search: state.search,
+			author: state.author,
+			since: state.since,
+			sha: state.sha,
 			hasMore,
 			branches: branches.map((b) => ({
 				name: b.name,
@@ -196,7 +211,14 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 	:root {
 		--row-height: 28px;
 		--lane-width: 16px;
+		--col-graph: 64px;
+		--col-author: 160px;
+		--col-date: 120px;
+		--col-sha: 84px;
+		--details-height: 240px;
+		--details-split: 44%;
 		--border: var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+		--sash-hover: var(--vscode-sash-hoverBorder, #007fd4);
 		--muted: var(--vscode-descriptionForeground, #888);
 		--hover-bg: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 		--selected-bg: var(--vscode-list-activeSelectionBackground, rgba(0, 122, 204, 0.28));
@@ -215,6 +237,8 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		background: var(--vscode-editor-background);
 		overflow: hidden;
 	}
+	body.resizing-col { cursor: col-resize; user-select: none; }
+	body.resizing-row { cursor: row-resize; user-select: none; }
 	.toolbar {
 		display: flex;
 		align-items: center;
@@ -234,12 +258,12 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		color: var(--vscode-input-foreground);
 		border: 1px solid var(--vscode-input-border, var(--border));
 		border-radius: 3px;
-		padding: 4px 8px;
+		padding: 3px 6px;
 		font-size: inherit;
 		font-family: inherit;
+		min-width: 0;
 	}
-	select { max-width: 240px; }
-	input[type="search"] { flex: 1; min-width: 140px; max-width: 340px; }
+	.toolbar select { max-width: 260px; padding: 4px 8px; }
 	button {
 		background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
 		color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
@@ -275,27 +299,100 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 	.table-wrap {
 		flex: 1;
 		overflow: auto;
-		min-height: 0;
+		min-height: 80px;
 	}
-	.header-row, .commit-row {
+	.header-row, .filter-row, .commit-row {
 		display: grid;
-		grid-template-columns: var(--graph-col, 48px) minmax(260px, 1fr) 150px 115px 78px;
+		grid-template-columns: var(--col-graph) minmax(160px, 1fr) var(--col-author) var(--col-date) var(--col-sha);
 		align-items: center;
 		padding: 0 12px;
 	}
-	.header-row {
+	.sticky-head {
 		position: sticky;
 		top: 0;
-		z-index: 2;
+		z-index: 3;
+		background: var(--vscode-editor-background);
+	}
+	.header-row {
 		height: 26px;
 		font-size: 11px;
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 		color: var(--muted);
-		background: var(--vscode-editor-background);
 		border-bottom: 1px solid var(--border);
 	}
+	.header-cell {
+		position: relative;
+		height: 100%;
+		display: flex;
+		align-items: center;
+		padding-right: 8px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		user-select: none;
+	}
+	.header-cell.align-right {
+		justify-content: flex-end;
+		padding-right: 0;
+	}
+	.col-resizer {
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 6px;
+		height: 100%;
+		cursor: col-resize;
+		z-index: 4;
+	}
+	.col-resizer::after {
+		content: '';
+		position: absolute;
+		top: 4px;
+		bottom: 4px;
+		right: 2px;
+		width: 1px;
+		background: var(--border);
+		transition: background 0.1s ease, width 0.1s ease;
+	}
+	.col-resizer:hover::after,
+	.col-resizer.active::after {
+		width: 2px;
+		background: var(--sash-hover);
+	}
+	.filter-row {
+		height: 30px;
+		gap: 0;
+		border-bottom: 1px solid var(--border);
+		background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+	}
+	.filter-cell {
+		display: flex;
+		align-items: center;
+		padding-right: 6px;
+		min-width: 0;
+	}
+	.filter-cell:last-child { padding-right: 0; }
+	.filter-cell input,
+	.filter-cell select {
+		width: 100%;
+		height: 22px;
+		font-size: 12px;
+		padding: 1px 5px;
+	}
+	.filter-cell input.active-filter,
+	.filter-cell select.active-filter {
+		border-color: var(--sash-hover);
+	}
+	.clear-filters-btn {
+		display: none;
+		padding: 2px 6px;
+		font-size: 11px;
+		height: 22px;
+		white-space: nowrap;
+	}
+	.clear-filters-btn.visible { display: inline-block; }
 	.commit-row {
 		height: var(--row-height);
 		cursor: pointer;
@@ -308,7 +405,7 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 	}
 	.graph-cell {
 		height: var(--row-height);
-		overflow: visible;
+		overflow: hidden;
 		display: flex;
 		align-items: center;
 	}
@@ -317,7 +414,7 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
-		padding-right: 12px;
+		padding-right: 10px;
 	}
 	.subject-text {
 		white-space: nowrap;
@@ -377,15 +474,32 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		font-size: 12px;
 		color: var(--muted);
 		text-align: right;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.load-more-wrap {
 		padding: 12px;
 		text-align: center;
 	}
-	.details {
-		height: 36%;
-		min-height: 160px;
+	.details-resizer {
+		height: 5px;
+		cursor: row-resize;
+		background: transparent;
 		border-top: 1px solid var(--border);
+		flex-shrink: 0;
+		display: none;
+		position: relative;
+	}
+	.details-resizer.open { display: block; }
+	.details-resizer:hover,
+	.details-resizer.active {
+		background: var(--sash-hover);
+		border-top-color: var(--sash-hover);
+	}
+	.details {
+		height: var(--details-height);
+		min-height: 110px;
 		background: var(--vscode-sideBar-background, var(--vscode-editor-background));
 		display: none;
 		flex-direction: column;
@@ -396,7 +510,7 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 8px 12px;
+		padding: 6px 12px;
 		border-bottom: 1px solid var(--border);
 	}
 	.details-title {
@@ -408,17 +522,33 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 	}
 	.details-body {
 		flex: 1;
-		display: grid;
-		grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.3fr);
+		display: flex;
 		min-height: 0;
 		overflow: hidden;
 	}
-	.meta-pane, .files-pane {
+	.meta-pane {
+		width: var(--details-split);
+		min-width: 140px;
 		padding: 10px 12px;
 		overflow: auto;
+		flex-shrink: 0;
 	}
-	.meta-pane {
-		border-right: 1px solid var(--border);
+	.details-v-resizer {
+		width: 5px;
+		cursor: col-resize;
+		border-left: 1px solid var(--border);
+		flex-shrink: 0;
+	}
+	.details-v-resizer:hover,
+	.details-v-resizer.active {
+		background: var(--sash-hover);
+		border-left-color: var(--sash-hover);
+	}
+	.files-pane {
+		flex: 1;
+		min-width: 160px;
+		padding: 10px 12px;
+		overflow: auto;
 	}
 	.meta-row {
 		margin-bottom: 4px;
@@ -475,32 +605,70 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		<select id="branchSelect" title="Filter by branch">
 			<option value="">All Branches</option>
 		</select>
-		<input type="search" id="searchInput" placeholder="Search commit messages..." />
 		<button id="refreshBtn">Refresh</button>
+		<button class="clear-filters-btn" id="clearFiltersBtn" title="Clear all column filters">Clear Filters</button>
 		<span class="count" id="commitCount">Loading...</span>
 	</div>
-	<div class="main">
+	<div class="main" id="mainContainer">
 		<div class="table-wrap" id="tableWrap">
-			<div class="header-row">
-				<div>Graph</div>
-				<div>Commit</div>
-				<div>Author</div>
-				<div>Date</div>
-				<div style="text-align:right">SHA</div>
+			<div class="sticky-head">
+				<div class="header-row">
+					<div class="header-cell">
+						Graph
+						<div class="col-resizer" data-resize="graph" title="Drag to resize Graph column (double-click to auto-fit)"></div>
+					</div>
+					<div class="header-cell">
+						Commit
+						<div class="col-resizer" data-resize="commit-author" title="Drag to resize Commit / Author columns"></div>
+					</div>
+					<div class="header-cell">
+						Author
+						<div class="col-resizer" data-resize="author-date" title="Drag to resize Author / Date columns"></div>
+					</div>
+					<div class="header-cell">
+						Date
+						<div class="col-resizer" data-resize="date-sha" title="Drag to resize Date / SHA columns"></div>
+					</div>
+					<div class="header-cell align-right">SHA</div>
+				</div>
+				<div class="filter-row">
+					<div class="filter-cell"></div>
+					<div class="filter-cell">
+						<input type="search" id="filterCommit" placeholder="Filter commit message..." />
+					</div>
+					<div class="filter-cell">
+						<input type="search" id="filterAuthor" placeholder="Filter author..." />
+					</div>
+					<div class="filter-cell">
+						<select id="filterDate" title="Filter by date">
+							<option value="">Any date</option>
+							<option value="1 day ago">Last 24h</option>
+							<option value="7 days ago">Last 7d</option>
+							<option value="30 days ago">Last 30d</option>
+							<option value="90 days ago">Last 90d</option>
+							<option value="1 year ago">Last year</option>
+						</select>
+					</div>
+					<div class="filter-cell">
+						<input type="search" id="filterSha" placeholder="SHA..." />
+					</div>
+				</div>
 			</div>
 			<div id="rows"></div>
 			<div class="load-more-wrap" id="loadMoreWrap" style="display:none">
 				<button id="loadMoreBtn">Load More Commits</button>
 			</div>
 		</div>
+		<div class="details-resizer" id="detailsResizer" title="Drag to resize details panel"></div>
 		<div class="details" id="details">
 			<div class="details-header">
 				<span class="details-title" id="detailsTitle"></span>
 				<button id="copyShaBtn">Copy SHA</button>
 				<button id="closeDetailsBtn" title="Close">×</button>
 			</div>
-			<div class="details-body">
+			<div class="details-body" id="detailsBody">
 				<div class="meta-pane" id="metaPane"></div>
+				<div class="details-v-resizer" id="detailsVResizer" title="Drag to resize details split"></div>
 				<div class="files-pane" id="filesPane"></div>
 			</div>
 		</div>
@@ -521,23 +689,177 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		const LANE_W = 16;
 		const PAD_X = 10;
 
+		const mainContainer = document.getElementById('mainContainer');
 		const branchSelect = document.getElementById('branchSelect');
-		const searchInput = document.getElementById('searchInput');
+		const filterCommit = document.getElementById('filterCommit');
+		const filterAuthor = document.getElementById('filterAuthor');
+		const filterDate = document.getElementById('filterDate');
+		const filterSha = document.getElementById('filterSha');
+		const clearFiltersBtn = document.getElementById('clearFiltersBtn');
 		const refreshBtn = document.getElementById('refreshBtn');
 		const commitCount = document.getElementById('commitCount');
 		const rowsEl = document.getElementById('rows');
 		const loadMoreWrap = document.getElementById('loadMoreWrap');
 		const loadMoreBtn = document.getElementById('loadMoreBtn');
+		const detailsResizer = document.getElementById('detailsResizer');
 		const detailsEl = document.getElementById('details');
+		const detailsBody = document.getElementById('detailsBody');
+		const detailsVResizer = document.getElementById('detailsVResizer');
 		const detailsTitle = document.getElementById('detailsTitle');
 		const metaPane = document.getElementById('metaPane');
 		const filesPane = document.getElementById('filesPane');
 		const copyShaBtn = document.getElementById('copyShaBtn');
 		const closeDetailsBtn = document.getElementById('closeDetailsBtn');
 
+		const savedState = vscode.getState() || {};
+		const layoutState = {
+			colGraph: typeof savedState.colGraph === 'number' ? savedState.colGraph : null,
+			colAuthor: typeof savedState.colAuthor === 'number' ? savedState.colAuthor : 160,
+			colDate: typeof savedState.colDate === 'number' ? savedState.colDate : 120,
+			colSha: typeof savedState.colSha === 'number' ? savedState.colSha : 84,
+			detailsHeight: typeof savedState.detailsHeight === 'number' ? savedState.detailsHeight : 240,
+			detailsSplit: typeof savedState.detailsSplit === 'number' ? savedState.detailsSplit : 44,
+		};
+
+		let autoGraphWidth = 64;
 		let currentRows = [];
 		let selectedCommit = null;
-		let searchTimer = null;
+		let filterTimer = null;
+
+		function persistLayout() {
+			vscode.setState({ ...layoutState });
+		}
+
+		function applyLayoutVars() {
+			const root = document.documentElement;
+			root.style.setProperty('--col-graph', (layoutState.colGraph ?? autoGraphWidth) + 'px');
+			root.style.setProperty('--col-author', layoutState.colAuthor + 'px');
+			root.style.setProperty('--col-date', layoutState.colDate + 'px');
+			root.style.setProperty('--col-sha', layoutState.colSha + 'px');
+			root.style.setProperty('--details-height', layoutState.detailsHeight + 'px');
+			root.style.setProperty('--details-split', layoutState.detailsSplit + '%');
+		}
+		applyLayoutVars();
+
+		function clamp(val, min, max) {
+			return Math.max(min, Math.min(max, val));
+		}
+
+		// Column resize handles
+		for (const handle of document.querySelectorAll('.col-resizer')) {
+			const kind = handle.dataset.resize;
+			if (kind === 'graph') {
+				handle.addEventListener('dblclick', () => {
+					layoutState.colGraph = null;
+					applyLayoutVars();
+					persistLayout();
+				});
+			}
+			handle.addEventListener('mousedown', (event) => {
+				event.preventDefault();
+				const startX = event.clientX;
+				const startGraph = layoutState.colGraph ?? autoGraphWidth;
+				const startAuthor = layoutState.colAuthor;
+				const startDate = layoutState.colDate;
+				const startSha = layoutState.colSha;
+
+				handle.classList.add('active');
+				document.body.classList.add('resizing-col');
+
+				const onMove = (e) => {
+					const dx = e.clientX - startX;
+					if (kind === 'graph') {
+						layoutState.colGraph = clamp(startGraph + dx, 44, 420);
+					} else if (kind === 'commit-author') {
+						layoutState.colAuthor = clamp(startAuthor - dx, 70, 420);
+					} else if (kind === 'author-date') {
+						const minAuthor = 70;
+						const minDate = 70;
+						const maxDx = startDate - minDate;
+						const minDx = minAuthor - startAuthor;
+						const applied = clamp(dx, minDx, maxDx);
+						layoutState.colAuthor = startAuthor + applied;
+						layoutState.colDate = startDate - applied;
+					} else if (kind === 'date-sha') {
+						const minDate = 70;
+						const minSha = 60;
+						const maxDx = startSha - minSha;
+						const minDx = minDate - startDate;
+						const applied = clamp(dx, minDx, maxDx);
+						layoutState.colDate = startDate + applied;
+						layoutState.colSha = startSha - applied;
+					}
+					applyLayoutVars();
+				};
+
+				const onUp = () => {
+					handle.classList.remove('active');
+					document.body.classList.remove('resizing-col');
+					window.removeEventListener('mousemove', onMove);
+					window.removeEventListener('mouseup', onUp);
+					persistLayout();
+				};
+
+				window.addEventListener('mousemove', onMove);
+				window.addEventListener('mouseup', onUp);
+			});
+		}
+
+		// Bottom details panel vertical resizer
+		detailsResizer.addEventListener('mousedown', (event) => {
+			event.preventDefault();
+			const startY = event.clientY;
+			const startHeight = detailsEl.getBoundingClientRect().height;
+			const maxHeight = Math.max(160, mainContainer.getBoundingClientRect().height - 100);
+
+			detailsResizer.classList.add('active');
+			document.body.classList.add('resizing-row');
+
+			const onMove = (e) => {
+				const dy = startY - e.clientY;
+				layoutState.detailsHeight = clamp(Math.round(startHeight + dy), 110, Math.round(maxHeight));
+				applyLayoutVars();
+			};
+
+			const onUp = () => {
+				detailsResizer.classList.remove('active');
+				document.body.classList.remove('resizing-row');
+				window.removeEventListener('mousemove', onMove);
+				window.removeEventListener('mouseup', onUp);
+				persistLayout();
+			};
+
+			window.addEventListener('mousemove', onMove);
+			window.addEventListener('mouseup', onUp);
+		});
+
+		// Details horizontal split resizer (meta vs files)
+		detailsVResizer.addEventListener('mousedown', (event) => {
+			event.preventDefault();
+			const rect = detailsBody.getBoundingClientRect();
+			if (rect.width <= 0) {
+				return;
+			}
+			detailsVResizer.classList.add('active');
+			document.body.classList.add('resizing-col');
+
+			const onMove = (e) => {
+				const pct = ((e.clientX - rect.left) / rect.width) * 100;
+				layoutState.detailsSplit = clamp(Math.round(pct * 10) / 10, 20, 80);
+				applyLayoutVars();
+			};
+
+			const onUp = () => {
+				detailsVResizer.classList.remove('active');
+				document.body.classList.remove('resizing-col');
+				window.removeEventListener('mousemove', onMove);
+				window.removeEventListener('mouseup', onUp);
+				persistLayout();
+			};
+
+			window.addEventListener('mousemove', onMove);
+			window.addEventListener('mouseup', onUp);
+		});
 
 		function colorFor(idx) {
 			return COLORS[idx % COLORS.length];
@@ -613,10 +935,12 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		function renderGraph(data) {
 			currentRows = data.layout.rows;
 			const cols = Math.max(1, data.layout.maxColumns);
-			const graphWidth = Math.max(48, PAD_X * 2 + (cols - 1) * LANE_W + 12);
-			document.documentElement.style.setProperty('--graph-col', graphWidth + 'px');
+			autoGraphWidth = Math.max(48, PAD_X * 2 + (cols - 1) * LANE_W + 12);
+			applyLayoutVars();
+			const svgWidth = Math.max(autoGraphWidth, layoutState.colGraph ?? autoGraphWidth);
 
 			renderBranches(data.branches, data.ref);
+			updateFilterIndicators();
 			commitCount.textContent = currentRows.length + (data.hasMore ? '+' : '') + ' commits';
 			loadMoreWrap.style.display = data.hasMore ? 'block' : 'none';
 
@@ -638,7 +962,7 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 
 				const graphCell = document.createElement('div');
 				graphCell.className = 'graph-cell';
-				graphCell.innerHTML = renderRowSvg(row, graphWidth);
+				graphCell.innerHTML = renderRowSvg(row, svgWidth);
 
 				const subjectCell = document.createElement('div');
 				subjectCell.className = 'subject-cell';
@@ -697,6 +1021,7 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 			if (rowEl) {
 				rowEl.classList.add('selected');
 			}
+			detailsResizer.classList.add('open');
 			detailsEl.classList.add('open');
 			detailsTitle.textContent = commit.subject || '(no message)';
 
@@ -768,19 +1093,51 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 				filesPane.appendChild(item);
 			}
 		}
+updateFilterIndicators() {
+			const hasCommit = filterCommit.value.trim().length > 0;
+			const hasAuthor = filterAuthor.value.trim().length > 0;
+			const hasDate = filterDate.value.length > 0;
+			const hasSha = filterSha.value.trim().length > 0;
+			filterCommit.classList.toggle('active-filter', hasCommit);
+			filterAuthor.classList.toggle('active-filter', hasAuthor);
+			filterDate.classList.toggle('active-filter', hasDate);
+			filterSha.classList.toggle('active-filter', hasSha);
+			clearFiltersBtn.classList.toggle(
+				'visible',
+				hasCommit || hasAuthor || hasDate || hasSha || branchSelect.value.length > 0
+			);
+		}
 
 		function applyFilter() {
+			updateFilterIndicators();
 			vscode.postMessage({
 				type: 'filter',
 				ref: branchSelect.value,
-				search: searchInput.value,
+				search: filterCommit.value,
+				author: filterAuthor.value,
+				since: filterDate.value,
+				sha: filterSha.value,
 			});
 		}
 
+		function scheduleFilter() {
+			updateFilterIndicators();
+			clearTimeout(filterTimer);
+			filterTimer = setTimeout(applyFilter, 250);
+		}
+
 		branchSelect.addEventListener('change', applyFilter);
-		searchInput.addEventListener('input', () => {
-			clearTimeout(searchTimer);
-			searchTimer = setTimeout(applyFilter, 250);
+		filterDate.addEventListener('change', applyFilter);
+		filterCommit.addEventListener('input', scheduleFilter);
+		filterAuthor.addEventListener('input', scheduleFilter);
+		filterSha.addEventListener('input', scheduleFilter);
+		clearFiltersBtn.addEventListener('click', () => {
+			branchSelect.value = '';
+			filterCommit.value = '';
+			filterAuthor.value = '';
+			filterDate.value = '';
+			filterSha.value = '';
+			applyFilter();
 		});
 		refreshBtn.addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
 		loadMoreBtn.addEventListener('click', () => vscode.postMessage({ type: 'loadMore' }));
@@ -789,6 +1146,8 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 				vscode.postMessage({ type: 'copyHash', hash: selectedCommit.hash });
 			}
 		});
+		closeDetailsBtn.addEventListener('click', () => {
+			detailsResizer.classList.remove('open');
 		closeDetailsBtn.addEventListener('click', () => {
 			detailsEl.classList.remove('open');
 			selectedCommit = null;
