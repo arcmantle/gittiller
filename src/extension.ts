@@ -20,8 +20,17 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export function activate(context: vscode.ExtensionContext): void {
-	const provider = new GitViewTreeProvider();
+export interface GitViewApi {
+	provider: GitViewTreeProvider;
+	treeView: vscode.TreeView<import('./treeProvider').GitViewNode>;
+}
+
+export function activate(context: vscode.ExtensionContext): GitViewApi {
+	const output = vscode.window.createOutputChannel('GitView');
+	const log = (message: string) => output.appendLine(`[${new Date().toISOString()}] ${message}`);
+	log('GitView activated');
+
+	const provider = new GitViewTreeProvider(log);
 
 	const treeView = vscode.window.createTreeView('gitview.repositories', {
 		treeDataProvider: provider,
@@ -29,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	});
 
 	context.subscriptions.push(
+		output,
 		treeView,
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
 		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
@@ -152,6 +162,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			await vscode.env.clipboard.writeText(node.commit.hash);
 		})
 	);
+
+	return { provider, treeView };
 }
 
 export function deactivate(): void {

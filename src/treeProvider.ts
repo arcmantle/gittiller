@@ -37,6 +37,7 @@ export class RepoNode extends vscode.TreeItem {
 export class GroupNode extends vscode.TreeItem {
 	readonly kind = 'group' as const;
 	constructor(
+		public readonly parent: RepoNode,
 		public readonly repoPath: string,
 		public readonly groupKind: GroupKind,
 		label: string,
@@ -52,6 +53,7 @@ export class GroupNode extends vscode.TreeItem {
 export class CommitNode extends vscode.TreeItem {
 	readonly kind = 'commit' as const;
 	constructor(
+		public readonly parent: GroupNode,
 		public readonly repoPath: string,
 		public readonly commit: CommitInfo
 	) {
@@ -65,7 +67,10 @@ export class CommitNode extends vscode.TreeItem {
 
 export class LoadMoreCommitsNode extends vscode.TreeItem {
 	readonly kind = 'loadMoreCommits' as const;
-	constructor(public readonly repoPath: string) {
+	constructor(
+		public readonly parent: GroupNode,
+		public readonly repoPath: string
+	) {
 		super('Load more commits...', vscode.TreeItemCollapsibleState.None);
 		this.iconPath = new vscode.ThemeIcon('ellipsis');
 		this.contextValue = 'loadMoreCommits';
@@ -80,6 +85,7 @@ export class LoadMoreCommitsNode extends vscode.TreeItem {
 export class BranchNode extends vscode.TreeItem {
 	readonly kind = 'branch' as const;
 	constructor(
+		public readonly parent: GroupNode,
 		public readonly repoPath: string,
 		public readonly branch: BranchInfo
 	) {
@@ -100,6 +106,7 @@ export class BranchNode extends vscode.TreeItem {
 export class TagNode extends vscode.TreeItem {
 	readonly kind = 'tag' as const;
 	constructor(
+		public readonly parent: GroupNode,
 		public readonly repoPath: string,
 		public readonly tag: TagInfo
 	) {
@@ -114,6 +121,7 @@ export class TagNode extends vscode.TreeItem {
 export class StashNode extends vscode.TreeItem {
 	readonly kind = 'stash' as const;
 	constructor(
+		public readonly parent: GroupNode,
 		public readonly repoPath: string,
 		public readonly stash: StashInfo
 	) {
@@ -131,6 +139,8 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 	private readonly commitLimits = new Map<string, number>();
 
+	constructor(private readonly log: (message: string) => void) {}
+
 	refresh(node?: GitViewNode): void {
 		this._onDidChangeTreeData.fire(node);
 	}
@@ -146,62 +156,76 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		return element;
 	}
 
-	async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
-		if (!element) {
-			const folders = vscode.workspace.workspaceFolders ?? [];
-			if (folders.length === 0) {
-				return [];
-			}
-			const maxDepth = vscode.workspace
-				.getConfiguration('gitview')
-				.get<number>('maxScanDepth', 3);
-			const repos = await discoverRepos(
-				folders.map((f) => f.uri.fsPath),
-				maxDepth
-			);
-			return repos.map((repo) => new RepoNode(repo));
-		}
-
+	getParent(element: GitViewNode): GitViewNode | undefined {
 		if (element.kind === 'repo') {
-			return [
-				new GroupNode(element.repo.path, 'commits', 'Commits', 'history', 'commitsGroup'),
-				new GroupNode(element.repo.path, 'branches', 'Branches', 'git-branch', 'branchesGroup'),
-				new GroupNode(element.repo.path, 'tags', 'Tags', 'tag', 'tagsGroup'),
-				new GroupNode(element.repo.path, 'stashes', 'Stashes', 'archive', 'stashesGroup'),
-			];
+			return undefined;
 		}
+		return element.parent;
+	}
 
-		if (element.kind === 'group') {
-			switch (element.groupKind) {
-				case 'commits': {
-					const limit = this.commitLimits.get(element.repoPath) ?? this.getCommitsPageSize();
-					const commits = await getCommits(element.repoPath, limit + 1, 0);
-					const hasMore = commits.length > limit;
-					const visible = hasMore ? commits.slice(0, limit) : commits;
-					const nodes: GitViewNode[] = visible.map(
-						(commit) => new CommitNode(element.repoPath, commit)
-					);
-					if (hasMore) {
-						nodes.push(new LoadMoreCommitsNode(element.repoPath));
+	async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
+		try {
+			if (!element) {
+				const folders = vscode.workspace.workspaceFolders ?? [];
+				this.log(`getChildren(root): ${folders.length} workspace folder(s)`);
+				if (folders.length === 0) {
+					return [];
+				}
+				const maxDepth = vscode.workspace
+					.getConfiguration('gitview')
+					.get<number>('maxScanDepth', 3);
+				const repos = await discoverRepos(
+					folders.map((f) => f.uri.fsPath),
+					maxDepth
+				);
+				this.log(`discovered ${repos.length} repo(s): ${repos.map((r) => r.name).join(', ')}`);
+				return repos.map((repo) => new RepoNode(repo));
+			}
+
+			if (element.kind === 'repo') {
+				return [
+					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'commitsGroup'),
+					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'branchesGroup'),
+					new GroupNode(element, element.repo.path, 'tags', 'Tags', 'tag', 'tagsGroup'),
+					new GroupNode(element, element.repo.path, 'stashes', 'Stashes', 'archive', 'stashesGroup'),
+				];
+			}
+
+			if (element.kind === 'group') {
+				switch (element.groupKind) {
+					case 'commits': {
+						const limit = this.commitLimits.get(element.repoPath) ?? this.getCommitsPageSize();
+						const commits = await getCommits(element.repoPath, limit + 1, 0);
+						const hasMore = commits.length > limit;
+						const visible = hasMore ? commits.slice(0, limit) : commits;
+						const nodes: GitViewNode[] = visible.map(
+							(commit) => new CommitNode(element, element.repoPath, commit)
+						);
+						if (hasMore) {
+							nodes.push(new LoadMoreCommitsNode(element, element.repoPath));
+						}
+						return nodes;
 					}
-					return nodes;
-				}
-				case 'branches': {
-					const branches = await getBranches(element.repoPath);
-					return branches.map((branch) => new BranchNode(element.repoPath, branch));
-				}
-				case 'tags': {
-					const tags = await getTags(element.repoPath);
-					return tags.map((tag) => new TagNode(element.repoPath, tag));
-				}
-				case 'stashes': {
-					const stashes = await getStashes(element.repoPath);
-					return stashes.map((stash) => new StashNode(element.repoPath, stash));
+					case 'branches': {
+						const branches = await getBranches(element.repoPath);
+						return branches.map((branch) => new BranchNode(element, element.repoPath, branch));
+					}
+					case 'tags': {
+						const tags = await getTags(element.repoPath);
+						return tags.map((tag) => new TagNode(element, element.repoPath, tag));
+					}
+					case 'stashes': {
+						const stashes = await getStashes(element.repoPath);
+						return stashes.map((stash) => new StashNode(element, element.repoPath, stash));
+					}
 				}
 			}
-		}
 
-		return [];
+			return [];
+		} catch (error) {
+			this.log(`getChildren error: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+			return [];
+		}
 	}
 
 	private getCommitsPageSize(): number {
