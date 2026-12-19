@@ -226,7 +226,10 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 	private readonly commitLimits = new Map<string, number>();
 
-	constructor(private readonly log: (message: string) => void) {}
+	constructor(
+		private readonly log: (message: string) => void,
+		private readonly onReposDiscovered?: (repoPaths: string[]) => void
+	) {}
 
 	refresh(node?: GitViewNode): void {
 		this._onDidChangeTreeData.fire(node);
@@ -266,6 +269,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 					maxDepth
 				);
 				this.log(`discovered ${repos.length} repo(s): ${repos.map((r) => r.name).join(', ')}`);
+				this.onReposDiscovered?.(repos.map((r) => r.path));
 				return repos.map((repo) => new RepoNode(repo));
 			}
 
