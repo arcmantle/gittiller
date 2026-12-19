@@ -1,184 +1,193 @@
 {
-  "name": "gitview",
-  "displayName": "GitView",
-  "description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
-  "version": "0.1.0",
-  "publisher": "arcmantle",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/arcmantle/gitview.git"
-  },
-  "engines": {
-    "vscode": "^1.90.0"
-  },
-  "categories": [
-    "SCM Providers",
-    "Other"
-  ],
-  "activationEvents": [
-    "onView:gitview.repositories"
-  ],
-  "main": "./dist/extension.js",
-  "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "gitview",
-          "title": "GitView",
-          "icon": "$(git-branch)"
-        }
-      ]
-    },
-    "views": {
-      "gitview": [
-        {
-          "id": "gitview.repositories",
-          "name": "Repositories"
-        }
-      ]
-    },
-    "configuration": {
-      "title": "GitView",
-      "properties": {
-        "gitview.maxScanDepth": {
-          "type": "number",
-          "default": 3,
-          "minimum": 0,
-          "maximum": 10,
-          "description": "Maximum folder depth to scan for Git repositories in each workspace folder."
-        },
-        "gitview.commitsPageSize": {
-          "type": "number",
-          "default": 50,
-          "minimum": 10,
-          "maximum": 500,
-          "description": "Number of commits to load per page."
-        }
-      }
-    },
-    "commands": [
-      {
-        "command": "gitview.refresh",
-        "title": "Refresh",
-        "category": "GitView",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "gitview.checkoutBranch",
-        "title": "Checkout Branch",
-        "category": "GitView",
-        "icon": "$(check)"
-      },
-      {
-        "command": "gitview.createBranch",
-        "title": "Create Branch...",
-        "category": "GitView",
-        "icon": "$(add)"
-      },
-      {
-        "command": "gitview.deleteBranch",
-        "title": "Delete Branch",
-        "category": "GitView",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "gitview.stashPush",
-        "title": "Stash Changes...",
-        "category": "GitView",
-        "icon": "$(archive)"
-      },
-      {
-        "command": "gitview.stashApply",
-        "title": "Apply Stash",
-        "category": "GitView",
-        "icon": "$(git-pull-request-go-to-changes)"
-      },
-      {
-        "command": "gitview.stashPop",
-        "title": "Pop Stash",
-        "category": "GitView",
-        "icon": "$(export)"
-      },
-      {
-        "command": "gitview.stashDrop",
-        "title": "Drop Stash",
-        "category": "GitView",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "gitview.copyCommitHash",
-        "title": "Copy Commit SHA",
-        "category": "GitView",
-        "icon": "$(copy)"
-      },
-      {
-        "command": "gitview.loadMoreCommits",
-        "title": "Load More Commits",
-        "category": "GitView"
-      }
-    ],
-    "menus": {
-      "view/title": [
-        {
-          "command": "gitview.refresh",
-          "when": "view == gitview.repositories",
-          "group": "navigation"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "gitview.createBranch",
-          "when": "view == gitview.repositories && viewItem == branchesGroup",
-          "group": "inline"
-        },
-        {
-          "command": "gitview.stashPush",
-          "when": "view == gitview.repositories && viewItem == stashesGroup",
-          "group": "inline"
-        },
-        {
-          "command": "gitview.checkoutBranch",
-          "when": "view == gitview.repositories && (viewItem == localBranch || viewItem == remoteBranch)",
-          "group": "inline@1"
-        },
-        {
-          "command": "gitview.deleteBranch",
-          "when": "view == gitview.repositories && viewItem == localBranch",
-          "group": "inline@2"
-        },
-        {
-          "command": "gitview.stashApply",
-          "when": "view == gitview.repositories && viewItem == stash",
-          "group": "inline@1"
-        },
-        {
-          "command": "gitview.stashPop",
-          "when": "view == gitview.repositories && viewItem == stash",
-          "group": "inline@2"
-        },
-        {
-          "command": "gitview.stashDrop",
-          "when": "view == gitview.repositories && viewItem == stash",
-          "group": "inline@3"
-        },
-        {
-          "command": "gitview.copyCommitHash",
-          "when": "view == gitview.repositories && viewItem == commit",
-          "group": "inline@1"
-        }
-      ]
-    }
-  },
-  "scripts": {
-    "build": "bun build src/extension.ts --outdir dist --target node --external vscode --format cjs --sourcemap",
-    "typecheck": "tsc --noEmit",
-    "test": "bun test"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.5.0",
-    "@types/node": "^22.0.0",
-    "@types/vscode": "^1.90.0",
-    "typescript": "^5.8.0"
-  }
+	"name": "gitview",
+	"displayName": "GitView",
+	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
+	"version": "0.1.0",
+	"publisher": "arcmantle",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/arcmantle/gitview.git"
+	},
+	"engines": {
+		"vscode": "^1.90.0"
+	},
+	"categories": [
+		"SCM Providers",
+		"Other"
+	],
+	"main": "./dist/extension.js",
+	"contributes": {
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "gitview",
+					"title": "GitView",
+					"icon": "media/gitview.svg"
+				}
+			]
+		},
+		"views": {
+			"gitview": [
+				{
+					"id": "gitview.repositories",
+					"name": "Repositories",
+					"icon": "media/gitview.svg"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "gitview.repositories",
+				"contents": "No Git repositories found in the open workspace folders.\n[Open Folder](command:vscode.openFolder)"
+			}
+		],
+		"configuration": {
+			"title": "GitView",
+			"properties": {
+				"gitview.maxScanDepth": {
+					"type": "number",
+					"default": 3,
+					"minimum": 0,
+					"maximum": 10,
+					"description": "Maximum folder depth to scan for Git repositories in each workspace folder."
+				},
+				"gitview.commitsPageSize": {
+					"type": "number",
+					"default": 50,
+					"minimum": 10,
+					"maximum": 500,
+					"description": "Number of commits to load per page."
+				}
+			}
+		},
+		"commands": [
+			{
+				"command": "gitview.refresh",
+				"title": "Refresh",
+				"category": "GitView",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "gitview.checkoutBranch",
+				"title": "Checkout Branch",
+				"category": "GitView",
+				"icon": "$(check)"
+			},
+			{
+				"command": "gitview.createBranch",
+				"title": "Create Branch...",
+				"category": "GitView",
+				"icon": "$(add)"
+			},
+			{
+				"command": "gitview.deleteBranch",
+				"title": "Delete Branch",
+				"category": "GitView",
+				"icon": "$(trash)"
+			},
+			{
+				"command": "gitview.stashPush",
+				"title": "Stash Changes...",
+				"category": "GitView",
+				"icon": "$(archive)"
+			},
+			{
+				"command": "gitview.stashApply",
+				"title": "Apply Stash",
+				"category": "GitView",
+				"icon": "$(git-pull-request-go-to-changes)"
+			},
+			{
+				"command": "gitview.stashPop",
+				"title": "Pop Stash",
+				"category": "GitView",
+				"icon": "$(export)"
+			},
+			{
+				"command": "gitview.stashDrop",
+				"title": "Drop Stash",
+				"category": "GitView",
+				"icon": "$(trash)"
+			},
+			{
+				"command": "gitview.copyCommitHash",
+				"title": "Copy Commit SHA",
+				"category": "GitView",
+				"icon": "$(copy)"
+			},
+			{
+				"command": "gitview.loadMoreCommits",
+				"title": "Load More Commits",
+				"category": "GitView"
+			}
+		],
+		"menus": {
+			"view/title": [
+				{
+					"command": "gitview.refresh",
+					"when": "view == gitview.repositories",
+					"group": "navigation"
+				}
+			],
+			"view/item/context": [
+				{
+					"command": "gitview.createBranch",
+					"when": "view == gitview.repositories && viewItem == branchesGroup",
+					"group": "inline"
+				},
+				{
+					"command": "gitview.stashPush",
+					"when": "view == gitview.repositories && viewItem == stashesGroup",
+					"group": "inline"
+				},
+				{
+					"command": "gitview.checkoutBranch",
+					"when": "view == gitview.repositories && (viewItem == localBranch || viewItem == remoteBranch)",
+					"group": "inline@1"
+				},
+				{
+					"command": "gitview.deleteBranch",
+					"when": "view == gitview.repositories && viewItem == localBranch",
+					"group": "inline@2"
+				},
+				{
+					"command": "gitview.stashApply",
+					"when": "view == gitview.repositories && viewItem == stash",
+					"group": "inline@1"
+				},
+				{
+					"command": "gitview.stashPop",
+					"when": "view == gitview.repositories && viewItem == stash",
+					"group": "inline@2"
+				},
+				{
+					"command": "gitview.stashDrop",
+					"when": "view == gitview.repositories && viewItem == stash",
+					"group": "inline@3"
+				},
+				{
+					"command": "gitview.copyCommitHash",
+					"when": "view == gitview.repositories && viewItem == commit",
+					"group": "inline@1"
+				}
+			]
+		}
+	},
+	"scripts": {
+		"build": "bun build ./src/extension.ts --outdir dist --target node --external vscode --format cjs --sourcemap",
+		"build:test": "bun build ./test/vscode/suite.ts --outdir dist/test --target node --external vscode --format cjs --sourcemap",
+		"typecheck": "tsc --noEmit",
+		"test": "bun test test/git.test.ts",
+		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.5.0",
+		"@types/mocha": "^10.0.10",
+		"@types/node": "^22.0.0",
+		"@types/vscode": "^1.90.0",
+		"@vscode/test-electron": "^4.0.0",
+		"mocha": "^12.0.3",
+		"typescript": "^5.8.0"
+	}
 }

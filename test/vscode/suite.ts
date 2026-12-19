@@ -1,0 +1,60 @@
+import * as assert from 'node:assert';
+import * as vscode from 'vscode';
+import type { GitViewApi } from '../../src/extension';
+import type { CommitNode, GroupNode, RepoNode } from '../../src/treeProvider';
+
+export async function run(): Promise<void> {
+	const ext = vscode.extensions.getExtension<GitViewApi>('arcmantle.gitview');
+	assert.ok(ext, 'Extension arcmantle.gitview must be installed in Extension Development Host');
+
+	// Focusing the view should activate the extension automatically
+	await vscode.commands.executeCommand('gitview.repositories.focus');
+	const api = ext.isActive ? ext.exports : await ext.activate();
+	assert.ok(ext.isActive, 'Extension must be active');
+	assert.ok(api?.provider, 'Extension must export provider API');
+
+	const folders = vscode.workspace.workspaceFolders ?? [];
+	assert.ok(folders.length > 0, 'Workspace folder must be open in Extension Development Host');
+
+	const rootNodes = (await api.provider.getChildren()) as RepoNode[];
+	const repoNames = rootNodes.map((n) => n.repo.name);
+	console.log('[vscode-test] Discovered repos:', repoNames);
+	assert.ok(repoNames.includes('gitview'), `Expected gitview repo, got: ${repoNames.join(', ')}`);
+	assert.ok(repoNames.includes('eye-share'), `Expected eye-share repo, got: ${repoNames.join(', ')}`);
+
+	const eyeShare = rootNodes.find((n) => n.repo.name === 'eye-share')!;
+	const groups = (await api.provider.getChildren(eyeShare)) as GroupNode[];
+	assert.deepStrictEqual(
+		groups.map((g) => g.groupKind),
+		['commits', 'branches', 'tags', 'stashes']
+	);
+
+	const commitsGroup = groups.find((g) => g.groupKind === 'commits')!;
+	const commits = await api.provider.getChildren(commitsGroup);
+	assert.ok(commits.length > 10, `Expected >10 commit nodes in eye-share, got ${commits.length}`);
+	const firstCommit = commits[0] as CommitNode;
+	assert.strictEqual(firstCommit.kind, 'commit');
+
+	const branchesGroup = groups.find((g) => g.groupKind === 'branches')!;
+	const branches = await api.provider.getChildren(branchesGroup);
+	assert.ok(branches.length > 100, `Expected >100 branches in eye-share, got ${branches.length}`);
+
+	const tagsGroup = groups.find((g) => g.groupKind === 'tags')!;
+	const tags = await api.provider.getChildren(tagsGroup);
+	assert.ok(tags.length > 100, `Expected >100 tags in eye-share, got ${tags.length}`);
+
+	// Verify reveal works in the actual VS Code TreeView UI
+	await api.treeView.reveal(eyeShare, { expand: true, select: true });
+	assert.strictEqual(api.treeView.visible, true, 'GitView treeView must be visible after focus and reveal');
+	assert.strictEqual(api.treeView.selection.length, 1, 'Expected eye-share node to be selected in TreeView');
+	assert.strictEqual((api.treeView.selection[0] as RepoNode).repo.name, 'eye-share');
+
+	// Verify commands work in Extension Host
+	await vscode.commands.executeCommand('gitview.copyCommitHash', firstCommit);
+	const clipboardText = await vscode.env.clipboard.readText();
+	assert.strictEqual(clipboardText, firstCommit.commit.hash);
+
+	await vscode.commands.executeCommand('gitview.refresh');
+
+	console.log('[vscode-test] All Extension Host checks passed!');
+}
