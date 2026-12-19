@@ -20,6 +20,8 @@ import {
 	CommitNode,
 	GitViewTreeProvider,
 	GroupNode,
+	LoadMoreCommitsNode,
+	RepoNode,
 	StashNode,
 } from './treeProvider';
 
@@ -38,7 +40,9 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 	log('GitView activated');
 
 	let provider: GitViewTreeProvider;
-	const repoWatcher = new RepoWatcher(() => provider.refresh(), log);
+	const repoWatcher = new RepoWatcher((repoPath) => {
+		void provider.refreshRepo(repoPath);
+	}, log);
 	provider = new GitViewTreeProvider(log, (repoPaths) => {
 		void repoWatcher.syncRepos(repoPaths);
 	});
@@ -61,9 +65,58 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 		}),
 		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
-		vscode.commands.registerCommand('gitview.loadMoreCommits', (repoPath: string) => {
-			if (typeof repoPath === 'string') {
-				provider.loadMoreCommits(repoPath);
+		vscode.commands.registerCommand('gitview.loadMoreCommits', (node: LoadMoreCommitsNode) => {
+			if (node && node.kind === 'loadMoreCommits') {
+				provider.loadMoreCommits(node);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.switchBranch', async (node?: RepoNode | GroupNode) => {
+			let repoPath: string | undefined;
+			if (node?.kind === 'repo') {
+				repoPath = node.repo.path;
+			} else if (node?.kind === 'group') {
+				repoPath = node.repoPath;
+			} else {
+				const repos = provider.getDiscoveredRepos();
+				if (repos.length === 1) {
+					repoPath = repos[0].path;
+				} else if (repos.length > 1) {
+					const pickedRepo = await vscode.window.showQuickPick(
+						repos.map((r) => ({
+							label: r.name,
+							description: r.branch,
+							detail: r.path,
+							repoPath: r.path,
+						})),
+						{ placeHolder: 'Select repository' }
+					);
+					repoPath = pickedRepo?.repoPath;
+				}
+			}
+			if (!repoPath) {
+				return;
+			}
+			const branches = await provider.cache.getBranches(repoPath);
+			if (branches.length === 0) {
+				vscode.window.showInformationMessage('No branches found in repository.');
+				return;
+			}
+			const picked = await vscode.window.showQuickPick(
+				branches.map((branch) => ({
+					label: `${branch.isCurrent ? '$(check) ' : branch.isRemote ? '$(cloud) ' : '$(git-branch) '}${branch.name}`,
+					description: `${branch.shortHash} · ${branch.relativeDate}`,
+					branch,
+				})),
+				{ placeHolder: 'Switch to branch' }
+			);
+			if (!picked || picked.branch.isCurrent) {
+				return;
+			}
+			try {
+				await checkoutBranch(repoPath, picked.branch);
+				await provider.refreshRepo(repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Switch branch failed: ${errorMessage(error)}`);
 			}
 		}),
 		vscode.commands.registerCommand('gitview.checkoutBranch', async (node: BranchNode) => {
@@ -72,7 +125,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await checkoutBranch(node.repoPath, node.branch);
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Checkout failed: ${errorMessage(error)}`);
 			}
@@ -90,7 +143,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await createBranch(node.repoPath, name.trim());
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Create branch failed: ${errorMessage(error)}`);
 			}
@@ -110,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await deleteBranch(node.repoPath, node.branch.name, choice === 'Force Delete');
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Delete branch failed: ${errorMessage(error)}`);
 			}
@@ -128,7 +181,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await stashPush(node.repoPath, message);
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Stash failed: ${errorMessage(error)}`);
 			}
@@ -139,7 +192,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await stashApply(node.repoPath, node.stash.ref);
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Apply stash failed: ${errorMessage(error)}`);
 			}
@@ -150,7 +203,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await stashPop(node.repoPath, node.stash.ref);
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Pop stash failed: ${errorMessage(error)}`);
 			}
@@ -169,7 +222,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			}
 			try {
 				await stashDrop(node.repoPath, node.stash.ref);
-				provider.refresh();
+				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Drop stash failed: ${errorMessage(error)}`);
 			}

@@ -69,10 +69,16 @@
 				"icon": "$(refresh)"
 			},
 			{
-				"command": "gitview.checkoutBranch",
-				"title": "Checkout Branch",
+				"command": "gitview.switchBranch",
+				"title": "Switch Branch...",
 				"category": "GitView",
-				"icon": "$(check)"
+				"icon": "$(arrow-swap)"
+			},
+			{
+				"command": "gitview.checkoutBranch",
+				"title": "Switch to Branch",
+				"category": "GitView",
+				"icon": "$(arrow-swap)"
 			},
 			{
 				"command": "gitview.createBranch",
@@ -129,16 +135,46 @@
 		],
 		"menus": {
 			"commandPalette": [
-				{ "command": "gitview.checkoutBranch", "when": "false" },
-				{ "command": "gitview.createBranch", "when": "false" },
-				{ "command": "gitview.deleteBranch", "when": "false" },
-				{ "command": "gitview.stashPush", "when": "false" },
-				{ "command": "gitview.stashApply", "when": "false" },
-				{ "command": "gitview.stashPop", "when": "false" },
-				{ "command": "gitview.stashDrop", "when": "false" },
-				{ "command": "gitview.copyCommitHash", "when": "false" },
-				{ "command": "gitview.loadMoreCommits", "when": "false" },
-				{ "command": "gitview.openFileDiff", "when": "false" }
+				{
+					"command": "gitview.checkoutBranch",
+					"when": "false"
+				},
+				{
+					"command": "gitview.createBranch",
+					"when": "false"
+				},
+				{
+					"command": "gitview.deleteBranch",
+					"when": "false"
+				},
+				{
+					"command": "gitview.stashPush",
+					"when": "false"
+				},
+				{
+					"command": "gitview.stashApply",
+					"when": "false"
+				},
+				{
+					"command": "gitview.stashPop",
+					"when": "false"
+				},
+				{
+					"command": "gitview.stashDrop",
+					"when": "false"
+				},
+				{
+					"command": "gitview.copyCommitHash",
+					"when": "false"
+				},
+				{
+					"command": "gitview.loadMoreCommits",
+					"when": "false"
+				},
+				{
+					"command": "gitview.openFileDiff",
+					"when": "false"
+				}
 			],
 			"view/title": [
 				{
@@ -149,9 +185,14 @@
 			],
 			"view/item/context": [
 				{
+					"command": "gitview.switchBranch",
+					"when": "view == gitview.repositories && (viewItem == repo || viewItem == branchesGroup)",
+					"group": "inline@1"
+				},
+				{
 					"command": "gitview.createBranch",
 					"when": "view == gitview.repositories && viewItem == branchesGroup",
-					"group": "inline"
+					"group": "inline@2"
 				},
 				{
 					"command": "gitview.stashPush",
@@ -195,7 +236,7 @@
 		"build": "bun build ./src/extension.ts --outdir dist --target node --external vscode --format cjs --sourcemap",
 		"build:test": "bun build ./test/vscode/suite.ts --outdir dist/test --target node --external vscode --format cjs --sourcemap",
 		"typecheck": "tsc --noEmit",
-		"test": "bun test test/git.test.ts test/branchTree.test.ts",
+		"test": "bun test test/git.test.ts test/branchTree.test.ts test/repoCache.test.ts",
 		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts"
 	},
 	"devDependencies": {

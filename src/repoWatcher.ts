@@ -35,11 +35,11 @@ async function resolveWatchedGitDirs(repoPath: string): Promise<string[]> {
 
 export class RepoWatcher implements vscode.Disposable {
 	private readonly watchers = new Map<string, vscode.FileSystemWatcher[]>();
-	private debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	private disposed = false;
 
 	constructor(
-		private readonly onChange: () => void,
+		private readonly onChange: (repoPath: string) => void,
 		private readonly log: (message: string) => void,
 		private readonly debounceMs = 250
 	) {}
@@ -56,6 +56,11 @@ export class RepoWatcher implements vscode.Disposable {
 					watcher.dispose();
 				}
 				this.watchers.delete(repoPath);
+				const timer = this.debounceTimers.get(repoPath);
+				if (timer) {
+					clearTimeout(timer);
+					this.debounceTimers.delete(repoPath);
+				}
 			}
 		}
 
@@ -73,7 +78,7 @@ export class RepoWatcher implements vscode.Disposable {
 							'{HEAD,index,packed-refs,refs/**,logs/refs/stash}'
 						);
 						const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-						const trigger = () => this.scheduleRefresh();
+						const trigger = () => this.scheduleRefresh(repoPath);
 						watcher.onDidChange(trigger);
 						watcher.onDidCreate(trigger);
 						watcher.onDidDelete(trigger);
@@ -85,27 +90,29 @@ export class RepoWatcher implements vscode.Disposable {
 		);
 	}
 
-	private scheduleRefresh(): void {
+	private scheduleRefresh(repoPath: string): void {
 		if (this.disposed) {
 			return;
 		}
-		if (this.debounceTimer) {
-			clearTimeout(this.debounceTimer);
+		const existing = this.debounceTimers.get(repoPath);
+		if (existing) {
+			clearTimeout(existing);
 		}
-		this.debounceTimer = setTimeout(() => {
-			this.debounceTimer = undefined;
+		const timer = setTimeout(() => {
+			this.debounceTimers.delete(repoPath);
 			if (!this.disposed) {
-				this.onChange();
+				this.onChange(repoPath);
 			}
 		}, this.debounceMs);
+		this.debounceTimers.set(repoPath, timer);
 	}
 
 	dispose(): void {
 		this.disposed = true;
-		if (this.debounceTimer) {
-			clearTimeout(this.debounceTimer);
-			this.debounceTimer = undefined;
+		for (const timer of this.debounceTimers.values()) {
+			clearTimeout(timer);
 		}
+		this.debounceTimers.clear();
 		for (const repoWatchers of this.watchers.values()) {
 			for (const watcher of repoWatchers) {
 				watcher.dispose();

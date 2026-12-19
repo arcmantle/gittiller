@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { GitViewApi } from '../../src/extension';
 import type {
 	BranchFolderNode,
+	BranchNode,
 	BranchScopeNode,
 	ChangedFileNode,
 	CommitNode,
@@ -57,6 +58,13 @@ export async function run(): Promise<void> {
 		originChildren.some((n) => n.kind === 'branchFolder'),
 		'Expected prefix folders under origin remote'
 	);
+	const originMaster = originChildren.find(
+		(n): n is BranchNode => n.kind === 'branch' && n.branch.name === 'origin/master'
+	);
+	assert.ok(originMaster, 'Expected origin/master branch node');
+	const branchCommits = await api.provider.getChildren(originMaster);
+	assert.ok(branchCommits.length > 10, `Expected commits when expanding origin/master, got ${branchCommits.length}`);
+	assert.strictEqual(branchCommits[0].kind, 'commit');
 
 	const tagsGroup = groups.find((g) => g.groupKind === 'tags')!;
 	const tags = await api.provider.getChildren(tagsGroup);

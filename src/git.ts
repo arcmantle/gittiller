@@ -133,15 +133,25 @@ export async function discoverRepos(roots: string[], maxDepth = 3): Promise<Repo
 	return Promise.all(sortedPaths.map((repoPath) => getRepoInfo(repoPath)));
 }
 
-export async function getCommits(repoPath: string, limit = 50, skip = 0): Promise<CommitInfo[]> {
+export async function getCommits(
+	repoPath: string,
+	limit = 50,
+	skip = 0,
+	ref?: string
+): Promise<CommitInfo[]> {
 	try {
-		const output = await runGit(repoPath, [
+		const args = [
 			'log',
 			`--format=%H%x1f%h%x1f%an%x1f%ar%x1f%s`,
 			'-n',
 			String(limit),
 			`--skip=${skip}`,
-		]);
+		];
+		if (ref) {
+			args.push(ref);
+		}
+		args.push('--');
+		const output = await runGit(repoPath, args);
 		return output
 			.split('\n')
 			.filter((line) => line.length > 0)
@@ -234,6 +244,15 @@ export async function getStashes(repoPath: string): Promise<StashInfo[]> {
 
 export async function checkoutBranch(repoPath: string, branch: BranchInfo): Promise<void> {
 	if (branch.isRemote) {
+		const slashIdx = branch.name.indexOf('/');
+		const localName = slashIdx >= 0 ? branch.name.slice(slashIdx + 1) : branch.name;
+		try {
+			await runGit(repoPath, ['show-ref', '--verify', '--quiet', `refs/heads/${localName}`]);
+			await runGit(repoPath, ['checkout', localName]);
+			return;
+		} catch {
+			// Local branch does not exist yet; create it tracking the remote branch.
+		}
 		await runGit(repoPath, ['checkout', '--track', branch.name]);
 	} else {
 		await runGit(repoPath, ['checkout', branch.name]);
