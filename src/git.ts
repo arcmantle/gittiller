@@ -268,27 +268,30 @@ export async function stashDrop(repoPath: string, ref: string): Promise<void> {
 	await runGit(repoPath, ['stash', 'drop', ref]);
 }
 
-function parseNameStatus(output: string): ChangedFileInfo[] {
-	return output
-		.split('\n')
-		.filter((line) => line.trim().length > 0)
-		.map((line) => {
-			const parts = line.split('\t');
-			const rawStatus = parts[0] ?? '';
-			const status = rawStatus.charAt(0) || 'M';
-			if ((status === 'R' || status === 'C') && parts.length >= 3) {
-				return {
-					status,
-					previousPath: parts[1],
-					path: parts[2],
-				};
+function parseNameStatusZ(output: string): ChangedFileInfo[] {
+	const tokens = output.split('\0');
+	const files: ChangedFileInfo[] = [];
+	let i = 0;
+	while (i < tokens.length) {
+		const rawStatus = tokens[i++];
+		if (!rawStatus) {
+			continue;
+		}
+		const status = rawStatus.charAt(0) || 'M';
+		if (status === 'R' || status === 'C') {
+			const previousPath = tokens[i++] ?? '';
+			const nextPath = tokens[i++] ?? '';
+			if (nextPath) {
+				files.push({ status, previousPath, path: nextPath });
 			}
-			return {
-				status,
-				path: parts[1] ?? '',
-			};
-		})
-		.filter((entry) => entry.path.length > 0);
+		} else {
+			const filePath = tokens[i++] ?? '';
+			if (filePath) {
+				files.push({ status, path: filePath });
+			}
+		}
+	}
+	return files;
 }
 
 export async function getCommitFiles(repoPath: string, hash: string): Promise<ChangedFileInfo[]> {
@@ -297,13 +300,14 @@ export async function getCommitFiles(repoPath: string, hash: string): Promise<Ch
 			'diff-tree',
 			'--no-commit-id',
 			'--name-status',
+			'-z',
 			'-r',
 			'-m',
 			'--first-parent',
 			'--root',
 			hash,
 		]);
-		return parseNameStatus(output);
+		return parseNameStatusZ(output);
 	} catch {
 		return [];
 	}
@@ -315,14 +319,15 @@ export async function getStashFiles(repoPath: string, ref: string): Promise<Chan
 			'stash',
 			'show',
 			'--name-status',
+			'-z',
 			'--include-untracked',
 			ref,
 		]);
-		return parseNameStatus(output);
+		return parseNameStatusZ(output);
 	} catch {
 		try {
-			const output = await runGit(repoPath, ['stash', 'show', '--name-status', ref]);
-			return parseNameStatus(output);
+			const output = await runGit(repoPath, ['stash', 'show', '--name-status', '-z', ref]);
+			return parseNameStatusZ(output);
 		} catch {
 			return [];
 		}

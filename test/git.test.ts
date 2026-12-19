@@ -82,7 +82,7 @@ describe('gitview git operations', () => {
 		expect(tags[0].name).toBe('v0.1.0');
 
 		await fs.writeFile(path.join(repoDir, 'README.md'), '# Modified\n');
-		await fs.writeFile(path.join(repoDir, 'untracked.txt'), 'hello\n');
+		await fs.writeFile(path.join(repoDir, 'café file.txt'), 'hello\n');
 		await stashPush(repoDir, 'wip change');
 		let stashes = await getStashes(repoDir);
 		expect(stashes).toHaveLength(1);
@@ -90,9 +90,9 @@ describe('gitview git operations', () => {
 		expect(stashes[0].message).toContain('wip change');
 
 		const stashFiles = await getStashFiles(repoDir, 'stash@{0}');
-		expect(stashFiles.map((f) => f.path).sort()).toEqual(['README.md', 'untracked.txt']);
+		expect(stashFiles.map((f) => f.path).sort()).toEqual(['README.md', 'café file.txt']);
 		expect(await getFileContentAtRef(repoDir, 'stash@{0}', 'README.md')).toBe('# Modified\n');
-		expect(await getFileContentAtRef(repoDir, 'stash@{0}', 'untracked.txt')).toBe('hello\n');
+		expect(await getFileContentAtRef(repoDir, 'stash@{0}', 'café file.txt')).toBe('hello\n');
 
 		await stashApply(repoDir, 'stash@{0}');
 		expect(await fs.readFile(path.join(repoDir, 'README.md'), 'utf8')).toBe('# Modified\n');

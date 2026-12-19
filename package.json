@@ -128,6 +128,18 @@
 			}
 		],
 		"menus": {
+			"commandPalette": [
+				{ "command": "gitview.checkoutBranch", "when": "false" },
+				{ "command": "gitview.createBranch", "when": "false" },
+				{ "command": "gitview.deleteBranch", "when": "false" },
+				{ "command": "gitview.stashPush", "when": "false" },
+				{ "command": "gitview.stashApply", "when": "false" },
+				{ "command": "gitview.stashPop", "when": "false" },
+				{ "command": "gitview.stashDrop", "when": "false" },
+				{ "command": "gitview.copyCommitHash", "when": "false" },
+				{ "command": "gitview.loadMoreCommits", "when": "false" },
+				{ "command": "gitview.openFileDiff", "when": "false" }
+			],
 			"view/title": [
 				{
 					"command": "gitview.refresh",
