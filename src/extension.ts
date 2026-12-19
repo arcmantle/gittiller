@@ -4,6 +4,7 @@ import {
 	GITVIEW_SCHEME,
 	GitViewContentProvider,
 } from './contentProvider';
+import { GitViewDecorationProvider } from './decorationProvider';
 import { RepoWatcher } from './repoWatcher';
 import {
 	checkoutBranch,
@@ -47,6 +48,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		void repoWatcher.syncRepos(repoPaths);
 	});
 	const contentProvider = new GitViewContentProvider();
+	const decorationProvider = new GitViewDecorationProvider();
 
 	const treeView = vscode.window.createTreeView('gitview.repositories', {
 		treeDataProvider: provider,
@@ -58,6 +60,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		repoWatcher,
 		treeView,
 		vscode.workspace.registerTextDocumentContentProvider(GITVIEW_SCHEME, contentProvider),
+		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
 		vscode.workspace.onDidChangeConfiguration((e) => {
 			if (e.affectsConfiguration('gitview')) {

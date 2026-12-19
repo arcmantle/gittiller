@@ -2,6 +2,11 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { BranchTreeFolder, buildBranchTree } from './branchTree';
 import {
+	buildBranchDecoUri,
+	buildFileDecoUri,
+	buildRepoDecoUri,
+} from './decorationProvider';
+import {
 	BranchInfo,
 	ChangedFileInfo,
 	CommitInfo,
@@ -32,15 +37,21 @@ export class RepoNode extends vscode.TreeItem {
 	constructor(public repo: RepoInfo) {
 		super(repo.name, vscode.TreeItemCollapsibleState.Collapsed);
 		this.id = `repo:${repo.path}`;
-		this.iconPath = new vscode.ThemeIcon('repo');
 		this.contextValue = 'repo';
 		this.applyRepoInfo(repo);
 	}
 
 	applyRepoInfo(repo: RepoInfo): void {
 		this.repo = repo;
-		this.description = repo.isDirty ? `${repo.branch} *` : repo.branch;
+		this.description = repo.branch;
 		this.tooltip = `${repo.path}\nBranch: ${repo.branch}${repo.isDirty ? ' (uncommitted changes)' : ''}`;
+		this.iconPath = new vscode.ThemeIcon(
+			'repo',
+			new vscode.ThemeColor(
+				repo.isDirty ? 'gitDecoration.modifiedResourceForeground' : 'charts.blue'
+			)
+		);
+		this.resourceUri = buildRepoDecoUri(repo.path, repo.isDirty);
 	}
 }
 
@@ -52,11 +63,12 @@ export class GroupNode extends vscode.TreeItem {
 		public readonly groupKind: GroupKind,
 		label: string,
 		icon: string,
+		colorId: string,
 		contextValue: string
 	) {
 		super(label, vscode.TreeItemCollapsibleState.Collapsed);
 		this.id = `group:${repoPath}:${groupKind}`;
-		this.iconPath = new vscode.ThemeIcon(icon);
+		this.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(colorId));
 		this.contextValue = contextValue;
 	}
 }
@@ -71,7 +83,7 @@ export class CommitNode extends vscode.TreeItem {
 		super(commit.subject || '(no message)', vscode.TreeItemCollapsibleState.Collapsed);
 		this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
 		this.tooltip = `${commit.hash}\n${commit.subject}\n${commit.author} (${commit.relativeDate})`;
-		this.iconPath = new vscode.ThemeIcon('git-commit');
+		this.iconPath = new vscode.ThemeIcon('git-commit', new vscode.ThemeColor('charts.blue'));
 		this.contextValue = 'commit';
 	}
 }
@@ -84,7 +96,7 @@ export class LoadMoreCommitsNode extends vscode.TreeItem {
 		public readonly ref?: string
 	) {
 		super('Load more commits...', vscode.TreeItemCollapsibleState.None);
-		this.iconPath = new vscode.ThemeIcon('ellipsis');
+		this.iconPath = new vscode.ThemeIcon('ellipsis', new vscode.ThemeColor('descriptionForeground'));
 		this.contextValue = 'loadMoreCommits';
 		this.command = {
 			command: 'gitview.loadMoreCommits',
@@ -109,7 +121,10 @@ export class BranchScopeNode extends vscode.TreeItem {
 				: vscode.TreeItemCollapsibleState.Collapsed
 		);
 		this.description = String(folder.totalBranches);
-		this.iconPath = new vscode.ThemeIcon(scope === 'local' ? 'git-branch' : 'cloud');
+		this.iconPath = new vscode.ThemeIcon(
+			scope === 'local' ? 'git-branch' : 'cloud',
+			new vscode.ThemeColor(scope === 'local' ? 'charts.green' : 'charts.blue')
+		);
 		this.contextValue = scope === 'local' ? 'localBranchesScope' : 'remoteBranchesScope';
 	}
 }
@@ -125,7 +140,10 @@ export class BranchFolderNode extends vscode.TreeItem {
 		super(folder.name, vscode.TreeItemCollapsibleState.Collapsed);
 		this.description = String(folder.totalBranches);
 		this.tooltip = folder.prefix;
-		this.iconPath = new vscode.ThemeIcon(isRemoteRoot ? 'remote' : 'folder');
+		this.iconPath = new vscode.ThemeIcon(
+			isRemoteRoot ? 'remote' : 'folder',
+			new vscode.ThemeColor(isRemoteRoot ? 'charts.blue' : 'charts.orange')
+		);
 		this.contextValue = 'branchFolder';
 	}
 }
@@ -142,8 +160,10 @@ export class BranchNode extends vscode.TreeItem {
 		this.description = `${branch.shortHash} · ${branch.relativeDate}`;
 		this.tooltip = `${branch.name} (${branch.shortHash})`;
 		this.iconPath = new vscode.ThemeIcon(
-			branch.isCurrent ? 'check' : branch.isRemote ? 'cloud' : 'git-branch'
+			branch.isCurrent ? 'check' : branch.isRemote ? 'cloud' : 'git-branch',
+			new vscode.ThemeColor(branch.isRemote ? 'charts.blue' : 'charts.green')
 		);
+		this.resourceUri = buildBranchDecoUri(repoPath, branch.name, branch.isCurrent);
 		this.contextValue = branch.isCurrent
 			? 'currentBranch'
 			: branch.isRemote
@@ -162,7 +182,7 @@ export class TagNode extends vscode.TreeItem {
 		super(tag.name, vscode.TreeItemCollapsibleState.None);
 		this.description = `${tag.shortHash} · ${tag.relativeDate}`;
 		this.tooltip = `${tag.name} (${tag.shortHash})`;
-		this.iconPath = new vscode.ThemeIcon('tag');
+		this.iconPath = new vscode.ThemeIcon('tag', new vscode.ThemeColor('charts.yellow'));
 		this.contextValue = 'tag';
 	}
 }
@@ -177,23 +197,24 @@ export class StashNode extends vscode.TreeItem {
 		super(stash.message || stash.ref, vscode.TreeItemCollapsibleState.Collapsed);
 		this.description = `${stash.ref} · ${stash.relativeDate}`;
 		this.tooltip = `${stash.ref}: ${stash.message} (${stash.relativeDate})`;
-		this.iconPath = new vscode.ThemeIcon('archive');
+		this.iconPath = new vscode.ThemeIcon('archive', new vscode.ThemeColor('charts.purple'));
 		this.contextValue = 'stash';
 	}
 }
 
-function diffIconForStatus(status: string): string {
+function diffIconForStatus(status: string): vscode.ThemeIcon {
 	switch (status) {
 		case 'A':
+			return new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.addedResourceForeground'));
 		case '?':
-			return 'diff-added';
+			return new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.untrackedResourceForeground'));
 		case 'D':
-			return 'diff-removed';
+			return new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'));
 		case 'R':
 		case 'C':
-			return 'diff-renamed';
+			return new vscode.ThemeIcon('diff-renamed', new vscode.ThemeColor('gitDecoration.renamedResourceForeground'));
 		default:
-			return 'diff-modified';
+			return new vscode.ThemeIcon('diff-modified', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));
 	}
 }
 
@@ -210,11 +231,12 @@ export class ChangedFileNode extends vscode.TreeItem {
 		const fileName = path.basename(file.path);
 		const dirName = path.dirname(file.path);
 		super(fileName, vscode.TreeItemCollapsibleState.None);
-		this.description = dirName === '.' ? file.status : `${file.status} · ${dirName}`;
+		this.description = dirName === '.' ? '' : dirName;
 		this.tooltip = file.previousPath
 			? `${file.status} ${file.previousPath} → ${file.path}`
 			: `${file.status} ${file.path}`;
-		this.iconPath = new vscode.ThemeIcon(diffIconForStatus(file.status));
+		this.iconPath = diffIconForStatus(file.status);
+		this.resourceUri = buildFileDecoUri(repoPath, targetRef || baseRef, file.path, file.status);
 		this.contextValue = 'changedFile';
 		this.command = {
 			command: 'gitview.openFileDiff',
@@ -324,10 +346,10 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 			if (element.kind === 'repo') {
 				this.cache.prefetchRepo(element.repo.path, this.getCommitsPageSize());
 				return [
-					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'commitsGroup'),
-					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'branchesGroup'),
-					new GroupNode(element, element.repo.path, 'tags', 'Tags', 'tag', 'tagsGroup'),
-					new GroupNode(element, element.repo.path, 'stashes', 'Stashes', 'archive', 'stashesGroup'),
+					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'charts.blue', 'commitsGroup'),
+					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'charts.green', 'branchesGroup'),
+					new GroupNode(element, element.repo.path, 'tags', 'Tags', 'tag', 'charts.yellow', 'tagsGroup'),
+					new GroupNode(element, element.repo.path, 'stashes', 'Stashes', 'archive', 'charts.purple', 'stashesGroup'),
 				];
 			}
 
