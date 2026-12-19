@@ -8,11 +8,14 @@ import {
 	getStashes,
 	getStashFiles,
 	getTags,
+	getWorkingTreeChanges,
 	StashInfo,
 	TagInfo,
+	WorkingTreeChanges,
 } from './git';
 
 interface RepoCacheEntry {
+	workingTree?: Promise<WorkingTreeChanges>;
 	branches?: Promise<BranchInfo[]>;
 	tags?: Promise<TagInfo[]>;
 	stashes?: Promise<StashInfo[]>;
@@ -35,6 +38,14 @@ export class RepoCache {
 			this.entries.set(repoPath, entry);
 		}
 		return entry;
+	}
+
+	getWorkingTreeChanges(repoPath: string): Promise<WorkingTreeChanges> {
+		const entry = this.getEntry(repoPath);
+		if (!entry.workingTree) {
+			entry.workingTree = getWorkingTreeChanges(repoPath);
+		}
+		return entry.workingTree;
 	}
 
 	getBranches(repoPath: string): Promise<BranchInfo[]> {
@@ -94,6 +105,7 @@ export class RepoCache {
 	}
 
 	prefetchRepo(repoPath: string, commitsPageSize: number): void {
+		void this.getWorkingTreeChanges(repoPath);
 		void this.getCommits(repoPath, commitsPageSize + 1);
 		void this.getBranches(repoPath);
 		void this.getTags(repoPath);
@@ -105,6 +117,7 @@ export class RepoCache {
 		if (!entry) {
 			return;
 		}
+		entry.workingTree = undefined;
 		entry.branches = undefined;
 		entry.tags = undefined;
 		entry.stashes = undefined;

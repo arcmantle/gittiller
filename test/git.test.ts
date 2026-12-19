@@ -4,22 +4,31 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
 	checkoutBranch,
+	commitChanges,
 	createBranch,
 	deleteBranch,
+	discardFile,
 	discoverRepos,
 	getBranches,
 	getCommitFiles,
 	getCommits,
 	getFileContentAtRef,
 	getGraphCommits,
+	getRepoInfo,
 	getStashes,
 	getStashFiles,
 	getTags,
+	getWorkingTreeChanges,
+	pushRepo,
 	runGit,
+	stageAll,
+	stageFile,
 	stashApply,
 	stashDrop,
 	stashPop,
 	stashPush,
+	unstageAll,
+	unstageFile,
 } from '../src/git';
 
 const tempDirs: string[] = [];
@@ -131,5 +140,64 @@ describe('gitview git operations', () => {
 
 		const byBadSha = await getGraphCommits(repoDir, { sha: 'zzzz' });
 		expect(byBadSha).toHaveLength(0);
+	});
+
+	it('reads working tree changes, stages, unstages, discards, commits, and pushes', async () => {
+		const repoDir = await createTempRepo();
+		const remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-remote-'));
+		tempDirs.push(remoteDir);
+		await runGit(remoteDir, ['init', '--bare']);
+		await runGit(repoDir, ['remote', 'add', 'origin', remoteDir]);
+		await pushRepo(repoDir);
+
+		// Create modified and untracked files
+		await fs.writeFile(path.join(repoDir, 'README.md'), '# Updated\n');
+		await fs.writeFile(path.join(repoDir, 'notes.txt'), 'draft\n');
+
+		let changes = await getWorkingTreeChanges(repoDir);
+		expect(changes.staged).toHaveLength(0);
+		expect(changes.unstaged.map((f) => `${f.status}:${f.path}`).sort()).toEqual([
+			'?:notes.txt',
+			'M:README.md',
+		]);
+
+		// Stage one file and check INDEX content
+		await stageFile(repoDir, 'README.md');
+		changes = await getWorkingTreeChanges(repoDir);
+		expect(changes.staged.map((f) => `${f.status}:${f.path}`)).toEqual(['M:README.md']);
+		expect(changes.unstaged.map((f) => `${f.status}:${f.path}`)).toEqual(['?:notes.txt']);
+		expect(await getFileContentAtRef(repoDir, 'INDEX', 'README.md')).toBe('# Updated\n');
+
+		// Unstage it
+		await unstageFile(repoDir, 'README.md');
+		changes = await getWorkingTreeChanges(repoDir);
+		expect(changes.staged).toHaveLength(0);
+		expect(changes.unstaged).toHaveLength(2);
+
+		// Discard untracked file
+		await discardFile(repoDir, { path: 'notes.txt', status: '?', staged: false });
+		changes = await getWorkingTreeChanges(repoDir);
+		expect(changes.unstaged.map((f) => f.path)).toEqual(['README.md']);
+
+		// Stage all, then unstage all, then stage all and commit
+		await stageAll(repoDir);
+		expect((await getWorkingTreeChanges(repoDir)).staged).toHaveLength(1);
+		await unstageAll(repoDir);
+		expect((await getWorkingTreeChanges(repoDir)).staged).toHaveLength(0);
+
+		await stageAll(repoDir);
+		await commitChanges(repoDir, 'Update README');
+		expect((await getWorkingTreeChanges(repoDir)).staged).toHaveLength(0);
+		expect((await getWorkingTreeChanges(repoDir)).unstaged).toHaveLength(0);
+
+		// Ahead should be 1 before push, 0 after push
+		let info = await getRepoInfo(repoDir);
+		expect(info.ahead).toBe(1);
+		expect(info.behind).toBe(0);
+
+		await pushRepo(repoDir);
+		info = await getRepoInfo(repoDir);
+		expect(info.ahead).toBe(0);
+		expect(info.behind).toBe(0);
 	});
 });

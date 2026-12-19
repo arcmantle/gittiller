@@ -22,6 +22,20 @@ export interface RepoInfo {
 	path: string;
 	branch: string;
 	isDirty: boolean;
+	ahead: number;
+	behind: number;
+}
+
+export interface WorkingFileChange {
+	path: string;
+	previousPath?: string;
+	status: string;
+	staged: boolean;
+}
+
+export interface WorkingTreeChanges {
+	staged: WorkingFileChange[];
+	unstaged: WorkingFileChange[];
 }
 
 export interface CommitInfo {
@@ -131,11 +145,26 @@ export async function getRepoInfo(repoPath: string): Promise<RepoInfo> {
 		// Bare or no-checkout repository may not have a working tree
 	}
 
+	let ahead = 0;
+	let behind = 0;
+	try {
+		const counts = (
+			await runGit(repoPath, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])
+		).trim();
+		const [aheadStr, behindStr] = counts.split(/\s+/);
+		ahead = Number.parseInt(aheadStr ?? '0', 10) || 0;
+		behind = Number.parseInt(behindStr ?? '0', 10) || 0;
+	} catch {
+		// No upstream configured or unborn HEAD
+	}
+
 	return {
 		name: path.basename(repoPath),
 		path: repoPath,
 		branch,
 		isDirty,
+		ahead,
+		behind,
 	};
 }
 
@@ -525,8 +554,9 @@ export async function getFileContentAtRef(
 	if (!ref) {
 		return '';
 	}
+	const spec = ref === 'INDEX' ? `:${filePath}` : `${ref}:${filePath}`;
 	try {
-		return await runGit(repoPath, ['show', `${ref}:${filePath}`]);
+		return await runGit(repoPath, ['show', spec]);
 	} catch {
 		// For untracked files saved in a stash (-u), Git stores them in the 3rd parent (<stash>^3)
 		if (ref.startsWith('stash@{') && !ref.includes('^')) {
@@ -538,4 +568,119 @@ export async function getFileContentAtRef(
 		}
 		return '';
 	}
+}
+
+export function parsePorcelainStatusZ(output: string): WorkingTreeChanges {
+	const staged: WorkingFileChange[] = [];
+	const unstaged: WorkingFileChange[] = [];
+	const tokens = output.split('\0');
+	let i = 0;
+
+	while (i < tokens.length) {
+		const entry = tokens[i++];
+		if (!entry || entry.length < 4) {
+			continue;
+		}
+		const indexStatus = entry.charAt(0);
+		const workTreeStatus = entry.charAt(1);
+		const filePath = entry.slice(3);
+		let previousPath: string | undefined;
+
+		if (indexStatus === 'R' || indexStatus === 'C' || workTreeStatus === 'R' || workTreeStatus === 'C') {
+			previousPath = tokens[i++] || undefined;
+		}
+
+		if (indexStatus === '?' && workTreeStatus === '?') {
+			unstaged.push({ path: filePath, status: '?', staged: false });
+			continue;
+		}
+		if (indexStatus === '!' && workTreeStatus === '!') {
+			continue;
+		}
+		if (indexStatus !== ' ' && indexStatus !== '?') {
+			staged.push({
+				path: filePath,
+				previousPath: indexStatus === 'R' || indexStatus === 'C' ? previousPath : undefined,
+				status: indexStatus,
+				staged: true,
+			});
+		}
+		if (workTreeStatus !== ' ' && workTreeStatus !== '?') {
+			unstaged.push({
+				path: filePath,
+				previousPath: workTreeStatus === 'R' || workTreeStatus === 'C' ? previousPath : undefined,
+				status: workTreeStatus,
+				staged: false,
+			});
+		}
+	}
+
+	return { staged, unstaged };
+}
+
+export async function getWorkingTreeChanges(repoPath: string): Promise<WorkingTreeChanges> {
+	try {
+		const output = await runGit(repoPath, ['status', '--porcelain=v1', '-z', '-uall']);
+		return parsePorcelainStatusZ(output);
+	} catch {
+		return { staged: [], unstaged: [] };
+	}
+}
+
+export async function stageFile(repoPath: string, filePath: string): Promise<void> {
+	await runGit(repoPath, ['add', '--', filePath]);
+}
+
+export async function stageAll(repoPath: string): Promise<void> {
+	await runGit(repoPath, ['add', '-A']);
+}
+
+export async function unstageFile(repoPath: string, filePath: string): Promise<void> {
+	try {
+		await runGit(repoPath, ['reset', 'HEAD', '--', filePath]);
+	} catch {
+		// Unborn HEAD (initial commit not made yet)
+		await runGit(repoPath, ['rm', '--cached', '--', filePath]);
+	}
+}
+
+export async function unstageAll(repoPath: string): Promise<void> {
+	try {
+		await runGit(repoPath, ['reset', 'HEAD']);
+	} catch {
+		await runGit(repoPath, ['rm', '-r', '--cached', '.']);
+	}
+}
+
+export async function discardFile(repoPath: string, file: WorkingFileChange): Promise<void> {
+	if (file.status === '?') {
+		await fs.rm(path.join(repoPath, file.path), { recursive: true, force: true });
+	} else {
+		await runGit(repoPath, ['checkout', '--', file.path]);
+	}
+}
+
+export async function commitChanges(repoPath: string, message: string): Promise<void> {
+	await runGit(repoPath, ['commit', '-m', message]);
+}
+
+export async function pushRepo(repoPath: string): Promise<string> {
+	try {
+		await runGit(repoPath, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
+		return await runGit(repoPath, ['push']);
+	} catch {
+		const branch = (await runGit(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+		if (!branch || branch === 'HEAD') {
+			throw new Error('Cannot push detached HEAD without an upstream branch.');
+		}
+		return await runGit(repoPath, ['push', '-u', 'origin', branch]);
+	}
+}
+
+export async function pullRepo(repoPath: string): Promise<string> {
+	return await runGit(repoPath, ['pull']);
+}
+
+export async function fetchRepo(repoPath: string): Promise<string> {
+	return await runGit(repoPath, ['fetch', '--prune']);
 }

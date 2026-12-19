@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
 	buildGitViewUri,
@@ -9,22 +10,33 @@ import { CommitGraphManager } from './graphPanel';
 import { RepoWatcher } from './repoWatcher';
 import {
 	checkoutBranch,
+	commitChanges,
 	createBranch,
 	deleteBranch,
+	discardFile,
+	fetchRepo,
+	pullRepo,
+	pushRepo,
+	stageAll,
+	stageFile,
 	stashApply,
 	stashDrop,
 	stashPop,
 	stashPush,
+	unstageAll,
+	unstageFile,
 } from './git';
 import {
 	BranchNode,
 	ChangedFileNode,
+	ChangeScopeNode,
 	CommitNode,
 	GitViewTreeProvider,
 	GroupNode,
 	LoadMoreCommitsNode,
 	RepoNode,
 	StashNode,
+	WorkingFileNode,
 } from './treeProvider';
 
 function errorMessage(error: unknown): string {
@@ -60,11 +72,13 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		showCollapseAll: true,
 	});
 
-	async function pickRepoPath(node?: RepoNode | GroupNode): Promise<{ repoPath: string; repoName?: string } | undefined> {
+	async function pickRepoPath(
+		node?: RepoNode | GroupNode | ChangeScopeNode
+	): Promise<{ repoPath: string; repoName?: string } | undefined> {
 		if (node?.kind === 'repo') {
 			return { repoPath: node.repo.path, repoName: node.repo.name };
 		}
-		if (node?.kind === 'group') {
+		if (node?.kind === 'group' || node?.kind === 'changeScope') {
 			return { repoPath: node.repoPath };
 		}
 		const repos = provider.getDiscoveredRepos();
@@ -89,6 +103,19 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		return undefined;
 	}
 
+	const refreshUris = (uris: readonly vscode.Uri[]) => {
+		const repoPaths = new Set<string>();
+		for (const uri of uris) {
+			const repoPath = provider.findRepoPathForUri(uri);
+			if (repoPath) {
+				repoPaths.add(repoPath);
+			}
+		}
+		for (const repoPath of repoPaths) {
+			void provider.refreshRepo(repoPath);
+		}
+	};
+
 	context.subscriptions.push(
 		output,
 		repoWatcher,
@@ -97,6 +124,12 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		vscode.workspace.registerTextDocumentContentProvider(GITVIEW_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
+		vscode.workspace.onDidSaveTextDocument((doc) => refreshUris([doc.uri])),
+		vscode.workspace.onDidCreateFiles((e) => refreshUris(e.files)),
+		vscode.workspace.onDidDeleteFiles((e) => refreshUris(e.files)),
+		vscode.workspace.onDidRenameFiles((e) =>
+			refreshUris(e.files.flatMap((f) => [f.oldUri, f.newUri]))
+		),
 		vscode.workspace.onDidChangeConfiguration((e) => {
 			if (e.affectsConfiguration('gitview')) {
 				provider.refresh();
@@ -250,6 +283,211 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				await provider.refreshRepo(node.repoPath);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Drop stash failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.openWorkingFileDiff', async (node: WorkingFileNode) => {
+			if (!node || node.kind !== 'workingFile') {
+				return;
+			}
+			const fileName = path.basename(node.file.path);
+			const leftPath = node.file.previousPath ?? node.file.path;
+			if (node.file.staged) {
+				const leftUri = buildGitViewUri(
+					node.repoPath,
+					node.file.status === 'A' ? '' : 'HEAD',
+					leftPath
+				);
+				const rightUri = buildGitViewUri(
+					node.repoPath,
+					node.file.status === 'D' ? '' : 'INDEX',
+					node.file.path
+				);
+				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Staged)`);
+			} else {
+				const leftUri = buildGitViewUri(
+					node.repoPath,
+					node.file.status === '?' ? '' : 'INDEX',
+					leftPath
+				);
+				const rightUri =
+					node.file.status === 'D'
+						? buildGitViewUri(node.repoPath, '', node.file.path)
+						: vscode.Uri.file(path.join(node.repoPath, node.file.path));
+				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Working Tree)`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stageFile', async (node: WorkingFileNode) => {
+			if (!node || node.kind !== 'workingFile') {
+				return;
+			}
+			try {
+				await stageFile(node.repoPath, node.file.path);
+				await provider.refreshRepo(node.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Stage failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			try {
+				await stageAll(target.repoPath);
+				await provider.refreshRepo(target.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Stage all failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.unstageFile', async (node: WorkingFileNode) => {
+			if (!node || node.kind !== 'workingFile') {
+				return;
+			}
+			try {
+				await unstageFile(node.repoPath, node.file.path);
+				await provider.refreshRepo(node.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Unstage failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.unstageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			try {
+				await unstageAll(target.repoPath);
+				await provider.refreshRepo(target.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Unstage all failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.discardFile', async (node: WorkingFileNode) => {
+			if (!node || node.kind !== 'workingFile' || node.file.staged) {
+				return;
+			}
+			const action = node.file.status === '?' ? 'Delete File' : 'Discard Changes';
+			const detail =
+				node.file.status === '?'
+					? `Permanently delete untracked file "${node.file.path}"?`
+					: `Discard uncommitted changes to "${node.file.path}"?`;
+			const choice = await vscode.window.showWarningMessage(detail, { modal: true }, action);
+			if (choice !== action) {
+				return;
+			}
+			try {
+				await discardFile(node.repoPath, node.file);
+				await provider.refreshRepo(node.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Discard failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			const changes = await provider.cache.getWorkingTreeChanges(target.repoPath);
+			if (changes.staged.length === 0) {
+				if (changes.unstaged.length === 0) {
+					vscode.window.showInformationMessage('There are no changes to commit.');
+					return;
+				}
+				const choice = await vscode.window.showInformationMessage(
+					'There are no staged changes. Stage all changes and commit?',
+					{ modal: true },
+					'Stage All & Commit'
+				);
+				if (choice !== 'Stage All & Commit') {
+					return;
+				}
+				try {
+					await stageAll(target.repoPath);
+				} catch (error) {
+					vscode.window.showErrorMessage(`Stage all failed: ${errorMessage(error)}`);
+					return;
+				}
+			}
+
+			const message = await vscode.window.showInputBox({
+				prompt: 'Commit message',
+				placeHolder: 'Describe your changes...',
+			});
+			if (!message || !message.trim()) {
+				return;
+			}
+			try {
+				await commitChanges(target.repoPath, message.trim());
+				await provider.refreshRepo(target.repoPath);
+				await graphManager.refreshRepo(target.repoPath);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Commit failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			try {
+				await vscode.window.withProgress(
+					{
+						location: vscode.ProgressLocation.Notification,
+						title: `GitView: Pushing ${target.repoName ?? path.basename(target.repoPath)}...`,
+					},
+					async () => {
+						await pushRepo(target.repoPath);
+					}
+				);
+				await provider.refreshRepo(target.repoPath);
+				await graphManager.refreshRepo(target.repoPath);
+				vscode.window.setStatusBarMessage('GitView: Push completed', 3000);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Push failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.pull', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			try {
+				await vscode.window.withProgress(
+					{
+						location: vscode.ProgressLocation.Notification,
+						title: `GitView: Pulling ${target.repoName ?? path.basename(target.repoPath)}...`,
+					},
+					async () => {
+						await pullRepo(target.repoPath);
+					}
+				);
+				await provider.refreshRepo(target.repoPath);
+				await graphManager.refreshRepo(target.repoPath);
+				vscode.window.setStatusBarMessage('GitView: Pull completed', 3000);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Pull failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.fetch', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+			const target = await pickRepoPath(node);
+			if (!target) {
+				return;
+			}
+			try {
+				await vscode.window.withProgress(
+					{
+						location: vscode.ProgressLocation.Notification,
+						title: `GitView: Fetching ${target.repoName ?? path.basename(target.repoPath)}...`,
+					},
+					async () => {
+						await fetchRepo(target.repoPath);
+					}
+				);
+				await provider.refreshRepo(target.repoPath);
+				await graphManager.refreshRepo(target.repoPath);
+				vscode.window.setStatusBarMessage('GitView: Fetch completed', 3000);
+			} catch (error) {
+				vscode.window.showErrorMessage(`Fetch failed: ${errorMessage(error)}`);
 			}
 		}),
 		vscode.commands.registerCommand('gitview.copyCommitHash', async (node: CommitNode) => {

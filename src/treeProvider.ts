@@ -15,12 +15,15 @@ import {
 	RepoInfo,
 	StashInfo,
 	TagInfo,
+	WorkingFileChange,
 } from './git';
 import { RepoCache } from './repoCache';
 
 export type GitViewNode =
 	| RepoNode
 	| GroupNode
+	| ChangeScopeNode
+	| WorkingFileNode
 	| CommitNode
 	| LoadMoreCommitsNode
 	| BranchScopeNode
@@ -30,7 +33,7 @@ export type GitViewNode =
 	| StashNode
 	| ChangedFileNode;
 
-export type GroupKind = 'commits' | 'branches' | 'tags' | 'stashes';
+export type GroupKind = 'changes' | 'commits' | 'branches' | 'tags' | 'stashes';
 
 export class RepoNode extends vscode.TreeItem {
 	readonly kind = 'repo' as const;
@@ -43,8 +46,18 @@ export class RepoNode extends vscode.TreeItem {
 
 	applyRepoInfo(repo: RepoInfo): void {
 		this.repo = repo;
-		this.description = repo.branch;
-		this.tooltip = `${repo.path}\nBranch: ${repo.branch}${repo.isDirty ? ' (uncommitted changes)' : ''}`;
+		const syncParts: string[] = [];
+		if (repo.ahead > 0) {
+			syncParts.push(`↑${repo.ahead}`);
+		}
+		if (repo.behind > 0) {
+			syncParts.push(`↓${repo.behind}`);
+		}
+		this.description = syncParts.length > 0 ? `${repo.branch} ${syncParts.join(' ')}` : repo.branch;
+		const statusNote = repo.isDirty ? ' (uncommitted changes)' : '';
+		const syncNote =
+			syncParts.length > 0 ? `\nAhead: ${repo.ahead}, Behind: ${repo.behind}` : '';
+		this.tooltip = `${repo.path}\nBranch: ${repo.branch}${statusNote}${syncNote}`;
 		this.iconPath = new vscode.ThemeIcon(
 			'repo',
 			new vscode.ThemeColor(
@@ -246,6 +259,62 @@ export class ChangedFileNode extends vscode.TreeItem {
 	}
 }
 
+export class ChangeScopeNode extends vscode.TreeItem {
+	readonly kind = 'changeScope' as const;
+	constructor(
+		public readonly parent: GroupNode,
+		public readonly repoPath: string,
+		public readonly scope: 'staged' | 'unstaged',
+		public readonly files: WorkingFileChange[]
+	) {
+		super(
+			scope === 'staged' ? 'Staged Changes' : 'Unstaged Changes',
+			vscode.TreeItemCollapsibleState.Expanded
+		);
+		this.id = `changeScope:${repoPath}:${scope}`;
+		this.description = String(files.length);
+		this.iconPath = new vscode.ThemeIcon(
+			scope === 'staged' ? 'check' : 'edit',
+			new vscode.ThemeColor(
+				scope === 'staged'
+					? 'gitDecoration.addedResourceForeground'
+					: 'gitDecoration.modifiedResourceForeground'
+			)
+		);
+		this.contextValue = scope === 'staged' ? 'stagedScope' : 'unstagedScope';
+	}
+}
+
+export class WorkingFileNode extends vscode.TreeItem {
+	readonly kind = 'workingFile' as const;
+	constructor(
+		public readonly parent: ChangeScopeNode,
+		public readonly repoPath: string,
+		public readonly file: WorkingFileChange
+	) {
+		const fileName = path.basename(file.path);
+		const dirName = path.dirname(file.path);
+		super(fileName, vscode.TreeItemCollapsibleState.None);
+		this.description = dirName === '.' ? '' : dirName;
+		this.tooltip = file.previousPath
+			? `${file.status} ${file.previousPath} → ${file.path}`
+			: `${file.status} ${file.path}`;
+		this.iconPath = diffIconForStatus(file.status);
+		this.resourceUri = buildFileDecoUri(
+			repoPath,
+			file.staged ? 'STAGED' : 'WORKTREE',
+			file.path,
+			file.status
+		);
+		this.contextValue = file.staged ? 'stagedFile' : 'unstagedFile';
+		this.command = {
+			command: 'gitview.openWorkingFileDiff',
+			title: 'Open Working File Diff',
+			arguments: [this],
+		};
+	}
+}
+
 export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode> {
 	private readonly _onDidChangeTreeData = new vscode.EventEmitter<GitViewNode | undefined | void>();
 	readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
@@ -261,6 +330,26 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 	getDiscoveredRepos(): RepoInfo[] {
 		return Array.from(this.repoNodes.values()).map((node) => node.repo);
+	}
+
+	findRepoPathForUri(uri: vscode.Uri): string | undefined {
+		if (uri.scheme !== 'file') {
+			return undefined;
+		}
+		const fsPath = path.resolve(uri.fsPath);
+		let bestMatch: string | undefined;
+		for (const repoPath of this.repoNodes.keys()) {
+			const normalized = path.resolve(repoPath);
+			if (
+				fsPath === normalized ||
+				fsPath.startsWith(normalized + path.sep)
+			) {
+				if (!bestMatch || normalized.length > bestMatch.length) {
+					bestMatch = repoPath;
+				}
+			}
+		}
+		return bestMatch;
 	}
 
 	refresh(node?: GitViewNode): void {
@@ -346,6 +435,15 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 			if (element.kind === 'repo') {
 				this.cache.prefetchRepo(element.repo.path, this.getCommitsPageSize());
 				return [
+					new GroupNode(
+						element,
+						element.repo.path,
+						'changes',
+						'Changes',
+						'diff',
+						'gitDecoration.modifiedResourceForeground',
+						'changesGroup'
+					),
 					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'charts.blue', 'commitsGroup'),
 					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'charts.green', 'branchesGroup'),
 					new GroupNode(element, element.repo.path, 'tags', 'Tags', 'tag', 'charts.yellow', 'tagsGroup'),
@@ -355,6 +453,17 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 			if (element.kind === 'group') {
 				switch (element.groupKind) {
+					case 'changes': {
+						const changes = await this.cache.getWorkingTreeChanges(element.repoPath);
+						const nodes: GitViewNode[] = [];
+						if (changes.staged.length > 0) {
+							nodes.push(new ChangeScopeNode(element, element.repoPath, 'staged', changes.staged));
+						}
+						if (changes.unstaged.length > 0) {
+							nodes.push(new ChangeScopeNode(element, element.repoPath, 'unstaged', changes.unstaged));
+						}
+						return nodes;
+					}
 					case 'commits': {
 						return this.buildCommitNodes(element, element.repoPath);
 					}
@@ -380,6 +489,10 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 						return stashes.map((stash) => new StashNode(element, element.repoPath, stash));
 					}
 				}
+			}
+
+			if (element.kind === 'changeScope') {
+				return element.files.map((file) => new WorkingFileNode(element, element.repoPath, file));
 			}
 
 			if (element.kind === 'branchScope') {

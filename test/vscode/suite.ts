@@ -34,7 +34,7 @@ export async function run(): Promise<void> {
 	const groups = (await api.provider.getChildren(eyeShare)) as GroupNode[];
 	assert.deepStrictEqual(
 		groups.map((g) => g.groupKind),
-		['commits', 'branches', 'tags', 'stashes']
+		['changes', 'commits', 'branches', 'tags', 'stashes']
 	);
 
 	const commitsGroup = groups.find((g) => g.groupKind === 'commits')!;

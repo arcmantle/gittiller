@@ -137,6 +137,65 @@
 				"command": "gitview.openFileDiff",
 				"title": "Open File Diff",
 				"category": "GitView"
+			},
+			{
+				"command": "gitview.openWorkingFileDiff",
+				"title": "Open Working File Diff",
+				"category": "GitView"
+			},
+			{
+				"command": "gitview.stageFile",
+				"title": "Stage Changes",
+				"category": "GitView",
+				"icon": "$(add)"
+			},
+			{
+				"command": "gitview.stageAll",
+				"title": "Stage All Changes",
+				"category": "GitView",
+				"icon": "$(add)"
+			},
+			{
+				"command": "gitview.unstageFile",
+				"title": "Unstage Changes",
+				"category": "GitView",
+				"icon": "$(remove)"
+			},
+			{
+				"command": "gitview.unstageAll",
+				"title": "Unstage All Changes",
+				"category": "GitView",
+				"icon": "$(remove)"
+			},
+			{
+				"command": "gitview.discardFile",
+				"title": "Discard Changes",
+				"category": "GitView",
+				"icon": "$(discard)"
+			},
+			{
+				"command": "gitview.commit",
+				"title": "Commit...",
+				"category": "GitView",
+				"icon": "$(check)"
+			},
+			{
+				"command": "gitview.push",
+				"title": "Push",
+				"category": "GitView",
+				"icon": "$(cloud-upload)"
+			},
+			{
+				"command": "gitview.pull",
+				"title": "Pull",
+				"category": "GitView",
+				"icon": "$(cloud-download)"
+			},
+			{
+				"command": "gitview.fetch",
+				"title": "Fetch",
+				"category": "GitView",
+				"icon": "$(sync)"
 			}
 		],
 		"menus": {
@@ -180,6 +239,22 @@
 				{
 					"command": "gitview.openFileDiff",
 					"when": "false"
+				},
+				{
+					"command": "gitview.openWorkingFileDiff",
+					"when": "false"
+				},
+				{
+					"command": "gitview.stageFile",
+					"when": "false"
+				},
+				{
+					"command": "gitview.unstageFile",
+					"when": "false"
+				},
+				{
+					"command": "gitview.discardFile",
+					"when": "false"
 				}
 			],
 			"view/title": [
@@ -199,6 +274,56 @@
 					"command": "gitview.switchBranch",
 					"when": "view == gitview.repositories && (viewItem == repo || viewItem == branchesGroup)",
 					"group": "inline@2"
+				},
+				{
+					"command": "gitview.commit",
+					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup || viewItem == stagedScope)",
+					"group": "inline@3"
+				},
+				{
+					"command": "gitview.push",
+					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"group": "inline@4"
+				},
+				{
+					"command": "gitview.pull",
+					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"group": "1_sync@1"
+				},
+				{
+					"command": "gitview.fetch",
+					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"group": "1_sync@2"
+				},
+				{
+					"command": "gitview.stageAll",
+					"when": "view == gitview.repositories && (viewItem == changesGroup || viewItem == unstagedScope)",
+					"group": "inline@1"
+				},
+				{
+					"command": "gitview.unstageAll",
+					"when": "view == gitview.repositories && viewItem == stagedScope",
+					"group": "inline@4"
+				},
+				{
+					"command": "gitview.unstageAll",
+					"when": "view == gitview.repositories && viewItem == changesGroup",
+					"group": "2_stage@1"
+				},
+				{
+					"command": "gitview.stageFile",
+					"when": "view == gitview.repositories && viewItem == unstagedFile",
+					"group": "inline@1"
+				},
+				{
+					"command": "gitview.discardFile",
+					"when": "view == gitview.repositories && viewItem == unstagedFile",
+					"group": "inline@2"
+				},
+				{
+					"command": "gitview.unstageFile",
+					"when": "view == gitview.repositories && viewItem == stagedFile",
+					"group": "inline@1"
 				},
 				{
 					"command": "gitview.createBranch",
