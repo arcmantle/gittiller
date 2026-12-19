@@ -1,0 +1,159 @@
+import * as vscode from 'vscode';
+import {
+	checkoutBranch,
+	createBranch,
+	deleteBranch,
+	stashApply,
+	stashDrop,
+	stashPop,
+	stashPush,
+} from './git';
+import {
+	BranchNode,
+	CommitNode,
+	GitViewTreeProvider,
+	GroupNode,
+	StashNode,
+} from './treeProvider';
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+	const provider = new GitViewTreeProvider();
+
+	const treeView = vscode.window.createTreeView('gitview.repositories', {
+		treeDataProvider: provider,
+		showCollapseAll: true,
+	});
+
+	context.subscriptions.push(
+		treeView,
+		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
+		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
+		vscode.commands.registerCommand('gitview.loadMoreCommits', (repoPath: string) => {
+			if (typeof repoPath === 'string') {
+				provider.loadMoreCommits(repoPath);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.checkoutBranch', async (node: BranchNode) => {
+			if (!node || node.kind !== 'branch') {
+				return;
+			}
+			try {
+				await checkoutBranch(node.repoPath, node.branch);
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Checkout failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.createBranch', async (node: GroupNode) => {
+			if (!node || node.kind !== 'group') {
+				return;
+			}
+			const name = await vscode.window.showInputBox({
+				prompt: 'New branch name',
+				placeHolder: 'feature/my-branch',
+			});
+			if (!name || !name.trim()) {
+				return;
+			}
+			try {
+				await createBranch(node.repoPath, name.trim());
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Create branch failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.deleteBranch', async (node: BranchNode) => {
+			if (!node || node.kind !== 'branch' || node.branch.isRemote) {
+				return;
+			}
+			const choice = await vscode.window.showWarningMessage(
+				`Delete branch "${node.branch.name}"?`,
+				{ modal: true },
+				'Delete',
+				'Force Delete'
+			);
+			if (!choice) {
+				return;
+			}
+			try {
+				await deleteBranch(node.repoPath, node.branch.name, choice === 'Force Delete');
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Delete branch failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stashPush', async (node: GroupNode) => {
+			if (!node || node.kind !== 'group') {
+				return;
+			}
+			const message = await vscode.window.showInputBox({
+				prompt: 'Stash message (optional)',
+				placeHolder: 'WIP changes',
+			});
+			if (message === undefined) {
+				return;
+			}
+			try {
+				await stashPush(node.repoPath, message);
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Stash failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stashApply', async (node: StashNode) => {
+			if (!node || node.kind !== 'stash') {
+				return;
+			}
+			try {
+				await stashApply(node.repoPath, node.stash.ref);
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Apply stash failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stashPop', async (node: StashNode) => {
+			if (!node || node.kind !== 'stash') {
+				return;
+			}
+			try {
+				await stashPop(node.repoPath, node.stash.ref);
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Pop stash failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.stashDrop', async (node: StashNode) => {
+			if (!node || node.kind !== 'stash') {
+				return;
+			}
+			const choice = await vscode.window.showWarningMessage(
+				`Drop ${node.stash.ref} (${node.stash.message})?`,
+				{ modal: true },
+				'Drop'
+			);
+			if (choice !== 'Drop') {
+				return;
+			}
+			try {
+				await stashDrop(node.repoPath, node.stash.ref);
+				provider.refresh();
+			} catch (error) {
+				vscode.window.showErrorMessage(`Drop stash failed: ${errorMessage(error)}`);
+			}
+		}),
+		vscode.commands.registerCommand('gitview.copyCommitHash', async (node: CommitNode) => {
+			if (!node || node.kind !== 'commit') {
+				return;
+			}
+			await vscode.env.clipboard.writeText(node.commit.hash);
+		})
+	);
+}
+
+export function deactivate(): void {
+	// Nothing to clean up
+}

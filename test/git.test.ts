@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { promises as fs } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {
+	checkoutBranch,
+	createBranch,
+	deleteBranch,
+	discoverRepos,
+	getBranches,
+	getCommits,
+	getStashes,
+	getTags,
+	runGit,
+	stashApply,
+	stashDrop,
+	stashPop,
+	stashPush,
+} from '../src/git';
+
+const tempDirs: string[] = [];
+
+async function createTempRepo(): Promise<string> {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-test-'));
+	tempDirs.push(dir);
+	await runGit(dir, ['init', '-b', 'main']);
+	await runGit(dir, ['config', 'user.name', 'Test User']);
+	await runGit(dir, ['config', 'user.email', 'test@example.com']);
+	await fs.writeFile(path.join(dir, 'README.md'), '# Test\n');
+	await runGit(dir, ['add', 'README.md']);
+	await runGit(dir, ['commit', '-m', 'Initial commit']);
+	return dir;
+}
+
+afterEach(async () => {
+	while (tempDirs.length > 0) {
+		const dir = tempDirs.pop();
+		if (dir) {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	}
+});
+
+describe('gitview git operations', () => {
+	it('discovers repositories and reads commits, branches, tags, and stashes', async () => {
+		const repoDir = await createTempRepo();
+
+		const repos = await discoverRepos([repoDir], 2);
+		expect(repos).toHaveLength(1);
+		expect(repos[0].branch).toBe('main');
+		expect(repos[0].isDirty).toBe(false);
+
+		const commits = await getCommits(repoDir, 10);
+		expect(commits).toHaveLength(1);
+		expect(commits[0].subject).toBe('Initial commit');
+
+		await createBranch(repoDir, 'feature/test');
+		let branches = await getBranches(repoDir);
+		expect(branches.map((b) => b.name).sort()).toEqual(['feature/test', 'main']);
+		expect(branches.find((b) => b.isCurrent)?.name).toBe('feature/test');
+
+		const mainBranch = branches.find((b) => b.name === 'main')!;
+		await checkoutBranch(repoDir, mainBranch);
+		branches = await getBranches(repoDir);
+		expect(branches.find((b) => b.isCurrent)?.name).toBe('main');
+
+		await deleteBranch(repoDir, 'feature/test');
+		branches = await getBranches(repoDir);
+		expect(branches.map((b) => b.name)).toEqual(['main']);
+
+		await runGit(repoDir, ['tag', 'v0.1.0']);
+		const tags = await getTags(repoDir);
+		expect(tags).toHaveLength(1);
+		expect(tags[0].name).toBe('v0.1.0');
+
+		await fs.writeFile(path.join(repoDir, 'README.md'), '# Modified\n');
+		await stashPush(repoDir, 'wip change');
+		let stashes = await getStashes(repoDir);
+		expect(stashes).toHaveLength(1);
+		expect(stashes[0].ref).toBe('stash@{0}');
+		expect(stashes[0].message).toContain('wip change');
+
+		await stashApply(repoDir, 'stash@{0}');
+		expect(await fs.readFile(path.join(repoDir, 'README.md'), 'utf8')).toBe('# Modified\n');
+		await stashDrop(repoDir, 'stash@{0}');
+		expect(await getStashes(repoDir)).toHaveLength(0);
+
+		await stashPush(repoDir, 'pop me');
+		stashes = await getStashes(repoDir);
+		expect(stashes).toHaveLength(1);
+		await stashPop(repoDir, 'stash@{0}');
+		expect(await getStashes(repoDir)).toHaveLength(0);
+	});
+});
