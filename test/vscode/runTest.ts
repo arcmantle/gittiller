@@ -4,7 +4,7 @@ import { runTests } from '@vscode/test-electron';
 async function main(): Promise<void> {
 	const extensionDevelopmentPath = path.resolve(__dirname, '../..');
 	const extensionTestsPath = path.resolve(extensionDevelopmentPath, 'dist/test/suite.js');
-	const workspacePath = extensionDevelopmentPath;
+	const workspacePath = path.resolve(extensionDevelopmentPath, '.vscode/dev.code-workspace');
 
 	const vscodeExecutablePath =
 		process.env.VSCODE_EXECUTABLE_PATH ??
