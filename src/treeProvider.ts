@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { BranchTreeFolder, buildBranchTree } from './branchTree';
 import {
 	BranchInfo,
 	CommitInfo,
@@ -17,6 +18,8 @@ export type GitViewNode =
 	| GroupNode
 	| CommitNode
 	| LoadMoreCommitsNode
+	| BranchScopeNode
+	| BranchFolderNode
 	| BranchNode
 	| TagNode
 	| StashNode;
@@ -82,16 +85,53 @@ export class LoadMoreCommitsNode extends vscode.TreeItem {
 	}
 }
 
-export class BranchNode extends vscode.TreeItem {
-	readonly kind = 'branch' as const;
+export class BranchScopeNode extends vscode.TreeItem {
+	readonly kind = 'branchScope' as const;
 	constructor(
 		public readonly parent: GroupNode,
 		public readonly repoPath: string,
-		public readonly branch: BranchInfo
+		public readonly scope: 'local' | 'remote',
+		public readonly folder: BranchTreeFolder
 	) {
-		super(branch.name, vscode.TreeItemCollapsibleState.None);
+		super(
+			scope === 'local' ? 'Local' : 'Remotes',
+			scope === 'local'
+				? vscode.TreeItemCollapsibleState.Expanded
+				: vscode.TreeItemCollapsibleState.Collapsed
+		);
+		this.description = String(folder.totalBranches);
+		this.iconPath = new vscode.ThemeIcon(scope === 'local' ? 'git-branch' : 'cloud');
+		this.contextValue = scope === 'local' ? 'localBranchesScope' : 'remoteBranchesScope';
+	}
+}
+
+export class BranchFolderNode extends vscode.TreeItem {
+	readonly kind = 'branchFolder' as const;
+	constructor(
+		public readonly parent: BranchScopeNode | BranchFolderNode,
+		public readonly repoPath: string,
+		public readonly folder: BranchTreeFolder,
+		public readonly isRemoteRoot: boolean
+	) {
+		super(folder.name, vscode.TreeItemCollapsibleState.Collapsed);
+		this.description = String(folder.totalBranches);
+		this.tooltip = folder.prefix;
+		this.iconPath = new vscode.ThemeIcon(isRemoteRoot ? 'remote' : 'folder');
+		this.contextValue = 'branchFolder';
+	}
+}
+
+export class BranchNode extends vscode.TreeItem {
+	readonly kind = 'branch' as const;
+	constructor(
+		public readonly parent: BranchScopeNode | BranchFolderNode,
+		public readonly repoPath: string,
+		public readonly branch: BranchInfo,
+		label: string
+	) {
+		super(label, vscode.TreeItemCollapsibleState.None);
 		this.description = `${branch.shortHash} · ${branch.relativeDate}`;
-		this.tooltip = `${branch.fullName} (${branch.shortHash})`;
+		this.tooltip = `${branch.name} (${branch.shortHash})`;
 		this.iconPath = new vscode.ThemeIcon(
 			branch.isCurrent ? 'check' : branch.isRemote ? 'cloud' : 'git-branch'
 		);
@@ -208,7 +248,16 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 					}
 					case 'branches': {
 						const branches = await getBranches(element.repoPath);
-						return branches.map((branch) => new BranchNode(element, element.repoPath, branch));
+						const local = branches.filter((b) => !b.isRemote);
+						const remote = branches.filter((b) => b.isRemote);
+						const nodes: GitViewNode[] = [];
+						if (local.length > 0) {
+							nodes.push(new BranchScopeNode(element, element.repoPath, 'local', buildBranchTree(local)));
+						}
+						if (remote.length > 0) {
+							nodes.push(new BranchScopeNode(element, element.repoPath, 'remote', buildBranchTree(remote)));
+						}
+						return nodes;
 					}
 					case 'tags': {
 						const tags = await getTags(element.repoPath);
@@ -221,11 +270,34 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 				}
 			}
 
+			if (element.kind === 'branchScope') {
+				return this.folderChildren(element, element.repoPath, element.folder, element.scope === 'remote');
+			}
+
+			if (element.kind === 'branchFolder') {
+				return this.folderChildren(element, element.repoPath, element.folder, false);
+			}
+
 			return [];
 		} catch (error) {
 			this.log(`getChildren error: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
 			return [];
 		}
+	}
+
+	private folderChildren(
+		parent: BranchScopeNode | BranchFolderNode,
+		repoPath: string,
+		folder: BranchTreeFolder,
+		childrenAreRemoteRoots: boolean
+	): GitViewNode[] {
+		const folderNodes: GitViewNode[] = folder.folders.map(
+			(child) => new BranchFolderNode(parent, repoPath, child, childrenAreRemoteRoots)
+		);
+		const branchNodes: GitViewNode[] = folder.branches.map(
+			(leaf) => new BranchNode(parent, repoPath, leaf.branch, leaf.label)
+		);
+		return [...folderNodes, ...branchNodes];
 	}
 
 	private getCommitsPageSize(): number {

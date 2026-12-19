@@ -1,7 +1,13 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 import type { GitViewApi } from '../../src/extension';
-import type { CommitNode, GroupNode, RepoNode } from '../../src/treeProvider';
+import type {
+	BranchFolderNode,
+	BranchScopeNode,
+	CommitNode,
+	GroupNode,
+	RepoNode,
+} from '../../src/treeProvider';
 
 export async function run(): Promise<void> {
 	const ext = vscode.extensions.getExtension<GitViewApi>('arcmantle.gitview');
@@ -36,8 +42,20 @@ export async function run(): Promise<void> {
 	assert.strictEqual(firstCommit.kind, 'commit');
 
 	const branchesGroup = groups.find((g) => g.groupKind === 'branches')!;
-	const branches = await api.provider.getChildren(branchesGroup);
-	assert.ok(branches.length > 100, `Expected >100 branches in eye-share, got ${branches.length}`);
+	const branchScopes = (await api.provider.getChildren(branchesGroup)) as BranchScopeNode[];
+	assert.deepStrictEqual(
+		branchScopes.map((s) => s.scope),
+		['local', 'remote']
+	);
+	const remoteScope = branchScopes.find((s) => s.scope === 'remote')!;
+	const remoteFolders = (await api.provider.getChildren(remoteScope)) as BranchFolderNode[];
+	const originFolder = remoteFolders.find((f) => f.kind === 'branchFolder' && f.folder.name === 'origin');
+	assert.ok(originFolder, 'Expected origin remote folder under Remotes');
+	const originChildren = await api.provider.getChildren(originFolder);
+	assert.ok(
+		originChildren.some((n) => n.kind === 'branchFolder'),
+		'Expected prefix folders under origin remote'
+	);
 
 	const tagsGroup = groups.find((g) => g.groupKind === 'tags')!;
 	const tags = await api.provider.getChildren(tagsGroup);

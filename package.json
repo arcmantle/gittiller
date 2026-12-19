@@ -178,7 +178,7 @@
 		"build": "bun build ./src/extension.ts --outdir dist --target node --external vscode --format cjs --sourcemap",
 		"build:test": "bun build ./test/vscode/suite.ts --outdir dist/test --target node --external vscode --format cjs --sourcemap",
 		"typecheck": "tsc --noEmit",
-		"test": "bun test test/git.test.ts",
+		"test": "bun test test/git.test.ts test/branchTree.test.ts",
 		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts"
 	},
 	"devDependencies": {
