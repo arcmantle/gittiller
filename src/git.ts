@@ -53,6 +53,12 @@ export interface StashInfo {
 	relativeDate: string;
 }
 
+export interface ChangedFileInfo {
+	status: string;
+	path: string;
+	previousPath?: string;
+}
+
 export async function runGit(repoPath: string, args: string[]): Promise<string> {
 	const { stdout } = await execFileAsync('git', args, {
 		cwd: repoPath,
@@ -260,4 +266,88 @@ export async function stashPop(repoPath: string, ref: string): Promise<void> {
 
 export async function stashDrop(repoPath: string, ref: string): Promise<void> {
 	await runGit(repoPath, ['stash', 'drop', ref]);
+}
+
+function parseNameStatus(output: string): ChangedFileInfo[] {
+	return output
+		.split('\n')
+		.filter((line) => line.trim().length > 0)
+		.map((line) => {
+			const parts = line.split('\t');
+			const rawStatus = parts[0] ?? '';
+			const status = rawStatus.charAt(0) || 'M';
+			if ((status === 'R' || status === 'C') && parts.length >= 3) {
+				return {
+					status,
+					previousPath: parts[1],
+					path: parts[2],
+				};
+			}
+			return {
+				status,
+				path: parts[1] ?? '',
+			};
+		})
+		.filter((entry) => entry.path.length > 0);
+}
+
+export async function getCommitFiles(repoPath: string, hash: string): Promise<ChangedFileInfo[]> {
+	try {
+		const output = await runGit(repoPath, [
+			'diff-tree',
+			'--no-commit-id',
+			'--name-status',
+			'-r',
+			'-m',
+			'--first-parent',
+			'--root',
+			hash,
+		]);
+		return parseNameStatus(output);
+	} catch {
+		return [];
+	}
+}
+
+export async function getStashFiles(repoPath: string, ref: string): Promise<ChangedFileInfo[]> {
+	try {
+		const output = await runGit(repoPath, [
+			'stash',
+			'show',
+			'--name-status',
+			'--include-untracked',
+			ref,
+		]);
+		return parseNameStatus(output);
+	} catch {
+		try {
+			const output = await runGit(repoPath, ['stash', 'show', '--name-status', ref]);
+			return parseNameStatus(output);
+		} catch {
+			return [];
+		}
+	}
+}
+
+export async function getFileContentAtRef(
+	repoPath: string,
+	ref: string,
+	filePath: string
+): Promise<string> {
+	if (!ref) {
+		return '';
+	}
+	try {
+		return await runGit(repoPath, ['show', `${ref}:${filePath}`]);
+	} catch {
+		// For untracked files saved in a stash (-u), Git stores them in the 3rd parent (<stash>^3)
+		if (ref.startsWith('stash@{') && !ref.includes('^')) {
+			try {
+				return await runGit(repoPath, ['show', `${ref}^3:${filePath}`]);
+			} catch {
+				return '';
+			}
+		}
+		return '';
+	}
 }

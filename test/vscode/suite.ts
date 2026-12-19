@@ -4,6 +4,7 @@ import type { GitViewApi } from '../../src/extension';
 import type {
 	BranchFolderNode,
 	BranchScopeNode,
+	ChangedFileNode,
 	CommitNode,
 	GroupNode,
 	RepoNode,
@@ -66,6 +67,17 @@ export async function run(): Promise<void> {
 	assert.strictEqual(api.treeView.visible, true, 'GitView treeView must be visible after focus and reveal');
 	assert.strictEqual(api.treeView.selection.length, 1, 'Expected eye-share node to be selected in TreeView');
 	assert.strictEqual((api.treeView.selection[0] as RepoNode).repo.name, 'eye-share');
+
+	// Verify commit changed files and diff view on gitview repo (which has full blobs locally)
+	const gitviewRepo = rootNodes.find((n) => n.repo.name === 'gitview')!;
+	const gitviewGroups = (await api.provider.getChildren(gitviewRepo)) as GroupNode[];
+	const gitviewCommitsGroup = gitviewGroups.find((g) => g.groupKind === 'commits')!;
+	const gitviewCommits = await api.provider.getChildren(gitviewCommitsGroup);
+	const latestGitviewCommit = gitviewCommits[0] as CommitNode;
+	const commitFiles = (await api.provider.getChildren(latestGitviewCommit)) as ChangedFileNode[];
+	assert.ok(commitFiles.length > 0, 'Expected changed files under latest gitview commit');
+	assert.strictEqual(commitFiles[0].kind, 'changedFile');
+	await vscode.commands.executeCommand('gitview.openFileDiff', commitFiles[0]);
 
 	// Verify commands work in Extension Host
 	await vscode.commands.executeCommand('gitview.copyCommitHash', firstCommit);

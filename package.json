@@ -120,6 +120,11 @@
 				"command": "gitview.loadMoreCommits",
 				"title": "Load More Commits",
 				"category": "GitView"
+			},
+			{
+				"command": "gitview.openFileDiff",
+				"title": "Open File Diff",
+				"category": "GitView"
 			}
 		],
 		"menus": {

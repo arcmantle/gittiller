@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
 import {
+	buildGitViewUri,
+	GITVIEW_SCHEME,
+	GitViewContentProvider,
+} from './contentProvider';
+import {
 	checkoutBranch,
 	createBranch,
 	deleteBranch,
@@ -10,6 +15,7 @@ import {
 } from './git';
 import {
 	BranchNode,
+	ChangedFileNode,
 	CommitNode,
 	GitViewTreeProvider,
 	GroupNode,
@@ -31,6 +37,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 	log('GitView activated');
 
 	const provider = new GitViewTreeProvider(log);
+	const contentProvider = new GitViewContentProvider();
 
 	const treeView = vscode.window.createTreeView('gitview.repositories', {
 		treeDataProvider: provider,
@@ -40,6 +47,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 	context.subscriptions.push(
 		output,
 		treeView,
+		vscode.workspace.registerTextDocumentContentProvider(GITVIEW_SCHEME, contentProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
 		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
 		vscode.commands.registerCommand('gitview.loadMoreCommits', (repoPath: string) => {
@@ -160,6 +168,15 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				return;
 			}
 			await vscode.env.clipboard.writeText(node.commit.hash);
+		}),
+		vscode.commands.registerCommand('gitview.openFileDiff', async (node: ChangedFileNode) => {
+			if (!node || node.kind !== 'changedFile') {
+				return;
+			}
+			const leftPath = node.file.previousPath ?? node.file.path;
+			const leftUri = buildGitViewUri(node.repoPath, node.baseRef, leftPath);
+			const rightUri = buildGitViewUri(node.repoPath, node.targetRef, node.file.path);
+			await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, node.diffTitle);
 		})
 	);
 

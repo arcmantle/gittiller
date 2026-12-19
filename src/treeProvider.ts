@@ -1,12 +1,16 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { BranchTreeFolder, buildBranchTree } from './branchTree';
 import {
 	BranchInfo,
+	ChangedFileInfo,
 	CommitInfo,
 	discoverRepos,
 	getBranches,
+	getCommitFiles,
 	getCommits,
 	getStashes,
+	getStashFiles,
 	getTags,
 	RepoInfo,
 	StashInfo,
@@ -22,7 +26,8 @@ export type GitViewNode =
 	| BranchFolderNode
 	| BranchNode
 	| TagNode
-	| StashNode;
+	| StashNode
+	| ChangedFileNode;
 
 export type GroupKind = 'commits' | 'branches' | 'tags' | 'stashes';
 
@@ -60,7 +65,7 @@ export class CommitNode extends vscode.TreeItem {
 		public readonly repoPath: string,
 		public readonly commit: CommitInfo
 	) {
-		super(commit.subject || '(no message)', vscode.TreeItemCollapsibleState.None);
+		super(commit.subject || '(no message)', vscode.TreeItemCollapsibleState.Collapsed);
 		this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
 		this.tooltip = `${commit.hash}\n${commit.subject}\n${commit.author} (${commit.relativeDate})`;
 		this.iconPath = new vscode.ThemeIcon('git-commit');
@@ -165,11 +170,53 @@ export class StashNode extends vscode.TreeItem {
 		public readonly repoPath: string,
 		public readonly stash: StashInfo
 	) {
-		super(stash.message || stash.ref, vscode.TreeItemCollapsibleState.None);
+		super(stash.message || stash.ref, vscode.TreeItemCollapsibleState.Collapsed);
 		this.description = `${stash.ref} · ${stash.relativeDate}`;
 		this.tooltip = `${stash.ref}: ${stash.message} (${stash.relativeDate})`;
 		this.iconPath = new vscode.ThemeIcon('archive');
 		this.contextValue = 'stash';
+	}
+}
+
+function diffIconForStatus(status: string): string {
+	switch (status) {
+		case 'A':
+		case '?':
+			return 'diff-added';
+		case 'D':
+			return 'diff-removed';
+		case 'R':
+		case 'C':
+			return 'diff-renamed';
+		default:
+			return 'diff-modified';
+	}
+}
+
+export class ChangedFileNode extends vscode.TreeItem {
+	readonly kind = 'changedFile' as const;
+	constructor(
+		public readonly parent: CommitNode | StashNode,
+		public readonly repoPath: string,
+		public readonly file: ChangedFileInfo,
+		public readonly baseRef: string,
+		public readonly targetRef: string,
+		public readonly diffTitle: string
+	) {
+		const fileName = path.basename(file.path);
+		const dirName = path.dirname(file.path);
+		super(fileName, vscode.TreeItemCollapsibleState.None);
+		this.description = dirName === '.' ? file.status : `${file.status} · ${dirName}`;
+		this.tooltip = file.previousPath
+			? `${file.status} ${file.previousPath} → ${file.path}`
+			: `${file.status} ${file.path}`;
+		this.iconPath = new vscode.ThemeIcon(diffIconForStatus(file.status));
+		this.contextValue = 'changedFile';
+		this.command = {
+			command: 'gitview.openFileDiff',
+			title: 'Open File Diff',
+			arguments: [this],
+		};
 	}
 }
 
@@ -276,6 +323,26 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 			if (element.kind === 'branchFolder') {
 				return this.folderChildren(element, element.repoPath, element.folder, false);
+			}
+
+			if (element.kind === 'commit') {
+				const files = await getCommitFiles(element.repoPath, element.commit.hash);
+				return files.map((file) => {
+					const baseRef = file.status === 'A' ? '' : `${element.commit.hash}^`;
+					const targetRef = file.status === 'D' ? '' : element.commit.hash;
+					const title = `${path.basename(file.path)} (${element.commit.shortHash})`;
+					return new ChangedFileNode(element, element.repoPath, file, baseRef, targetRef, title);
+				});
+			}
+
+			if (element.kind === 'stash') {
+				const files = await getStashFiles(element.repoPath, element.stash.ref);
+				return files.map((file) => {
+					const baseRef = file.status === 'A' || file.status === '?' ? '' : `${element.stash.ref}^1`;
+					const targetRef = file.status === 'D' ? '' : element.stash.ref;
+					const title = `${path.basename(file.path)} (${element.stash.ref})`;
+					return new ChangedFileNode(element, element.repoPath, file, baseRef, targetRef, title);
+				});
 			}
 
 			return [];

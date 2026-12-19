@@ -8,8 +8,11 @@ import {
 	deleteBranch,
 	discoverRepos,
 	getBranches,
+	getCommitFiles,
 	getCommits,
+	getFileContentAtRef,
 	getStashes,
+	getStashFiles,
 	getTags,
 	runGit,
 	stashApply,
@@ -54,6 +57,11 @@ describe('gitview git operations', () => {
 		expect(commits).toHaveLength(1);
 		expect(commits[0].subject).toBe('Initial commit');
 
+		const commitFiles = await getCommitFiles(repoDir, commits[0].hash);
+		expect(commitFiles).toEqual([{ status: 'A', path: 'README.md' }]);
+		expect(await getFileContentAtRef(repoDir, commits[0].hash, 'README.md')).toBe('# Test\n');
+		expect(await getFileContentAtRef(repoDir, `${commits[0].hash}^`, 'README.md')).toBe('');
+
 		await createBranch(repoDir, 'feature/test');
 		let branches = await getBranches(repoDir);
 		expect(branches.map((b) => b.name).sort()).toEqual(['feature/test', 'main']);
@@ -74,11 +82,17 @@ describe('gitview git operations', () => {
 		expect(tags[0].name).toBe('v0.1.0');
 
 		await fs.writeFile(path.join(repoDir, 'README.md'), '# Modified\n');
+		await fs.writeFile(path.join(repoDir, 'untracked.txt'), 'hello\n');
 		await stashPush(repoDir, 'wip change');
 		let stashes = await getStashes(repoDir);
 		expect(stashes).toHaveLength(1);
 		expect(stashes[0].ref).toBe('stash@{0}');
 		expect(stashes[0].message).toContain('wip change');
+
+		const stashFiles = await getStashFiles(repoDir, 'stash@{0}');
+		expect(stashFiles.map((f) => f.path).sort()).toEqual(['README.md', 'untracked.txt']);
+		expect(await getFileContentAtRef(repoDir, 'stash@{0}', 'README.md')).toBe('# Modified\n');
+		expect(await getFileContentAtRef(repoDir, 'stash@{0}', 'untracked.txt')).toBe('hello\n');
 
 		await stashApply(repoDir, 'stash@{0}');
 		expect(await fs.readFile(path.join(repoDir, 'README.md'), 'utf8')).toBe('# Modified\n');
