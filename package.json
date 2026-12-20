@@ -2,7 +2,7 @@
 	"name": "gittiller",
 	"displayName": "GitTiller",
 	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"publisher": "arcmantle",
 	"icon": "media/icon.png",
 	"license": "MIT",
