@@ -1,6 +1,7 @@
 import * as assert from 'node:assert';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { GitViewApi } from '../../src/extension';
+import type { TillerApi } from '../../src/extension';
 import type {
 	BranchFolderNode,
 	BranchNode,
@@ -12,22 +13,23 @@ import type {
 } from '../../src/treeProvider';
 
 export async function run(): Promise<void> {
-	const ext = vscode.extensions.getExtension<GitViewApi>('arcmantle.gitview');
-	assert.ok(ext, 'Extension arcmantle.gitview must be installed in Extension Development Host');
+	const ext = vscode.extensions.getExtension<TillerApi>('arcmantle.tiller');
+	assert.ok(ext, 'Extension arcmantle.tiller must be installed in Extension Development Host');
 
 	// Focusing the view should activate the extension automatically
-	await vscode.commands.executeCommand('gitview.repositories.focus');
+	await vscode.commands.executeCommand('tiller.repositories.focus');
 	const api = ext.isActive ? ext.exports : await ext.activate();
 	assert.ok(ext.isActive, 'Extension must be active');
 	assert.ok(api?.provider, 'Extension must export provider API');
 
 	const folders = vscode.workspace.workspaceFolders ?? [];
 	assert.ok(folders.length > 0, 'Workspace folder must be open in Extension Development Host');
+	const rootRepoName = path.basename(folders[0].uri.fsPath);
 
 	const rootNodes = (await api.provider.getChildren()) as RepoNode[];
 	const repoNames = rootNodes.map((n) => n.repo.name);
 	console.log('[vscode-test] Discovered repos:', repoNames);
-	assert.ok(repoNames.includes('gitview'), `Expected gitview repo, got: ${repoNames.join(', ')}`);
+	assert.ok(repoNames.includes(rootRepoName), `Expected ${rootRepoName} repo, got: ${repoNames.join(', ')}`);
 	assert.ok(repoNames.includes('eye-share'), `Expected eye-share repo, got: ${repoNames.join(', ')}`);
 
 	const eyeShare = rootNodes.find((n) => n.repo.name === 'eye-share')!;
@@ -79,36 +81,36 @@ export async function run(): Promise<void> {
 
 	// Verify reveal works in the actual VS Code TreeView UI
 	await api.treeView.reveal(eyeShare, { expand: true, select: true });
-	assert.strictEqual(api.treeView.visible, true, 'GitView treeView must be visible after focus and reveal');
+	assert.strictEqual(api.treeView.visible, true, 'Tiller treeView must be visible after focus and reveal');
 	const expectedBadgeCount = rootNodes.reduce((sum, n) => sum + n.repo.changeCount, 0);
 	assert.strictEqual(api.treeView.badge?.value ?? 0, expectedBadgeCount, 'Activity Bar badge must match total uncommitted changes');
 	assert.strictEqual(api.treeView.selection.length, 1, 'Expected eye-share node to be selected in TreeView');
 	assert.strictEqual((api.treeView.selection[0] as RepoNode).repo.name, 'eye-share');
 
-	// Verify commit changed files and diff view on gitview repo (which has full blobs locally)
-	const gitviewRepo = rootNodes.find((n) => n.repo.name === 'gitview')!;
-	const gitviewGroups = (await api.provider.getChildren(gitviewRepo)) as GroupNode[];
-	const gitviewCommitsGroup = gitviewGroups.find((g) => g.groupKind === 'commits')!;
-	const gitviewCommits = await api.provider.getChildren(gitviewCommitsGroup);
-	const latestGitviewCommit = gitviewCommits[0] as CommitNode;
-	const commitFiles = (await api.provider.getChildren(latestGitviewCommit)) as ChangedFileNode[];
-	assert.ok(commitFiles.length > 0, 'Expected changed files under latest gitview commit');
+	// Verify commit changed files and diff view on workspace root repo (which has full blobs locally)
+	const rootRepo = rootNodes.find((n) => n.repo.name === rootRepoName)!;
+	const rootGroups = (await api.provider.getChildren(rootRepo)) as GroupNode[];
+	const rootCommitsGroup = rootGroups.find((g) => g.groupKind === 'commits')!;
+	const rootCommits = await api.provider.getChildren(rootCommitsGroup);
+	const latestRootCommit = rootCommits[0] as CommitNode;
+	const commitFiles = (await api.provider.getChildren(latestRootCommit)) as ChangedFileNode[];
+	assert.ok(commitFiles.length > 0, 'Expected changed files under latest root repo commit');
 	assert.strictEqual(commitFiles[0].kind, 'changedFile');
-	await vscode.commands.executeCommand('gitview.openFileDiff', commitFiles[0]);
+	await vscode.commands.executeCommand('tiller.openFileDiff', commitFiles[0]);
 
 	// Verify Commit Graph webview opens cleanly for eye-share
-	await vscode.commands.executeCommand('gitview.openCommitGraph', eyeShare);
+	await vscode.commands.executeCommand('tiller.openCommitGraph', eyeShare);
 	const graphPanel = api.graphManager.getOpenPanel(eyeShare.repo.path);
 	assert.ok(graphPanel, 'Expected Commit Graph webview panel to be open for eye-share');
 	assert.strictEqual(graphPanel.title, 'Git Graph: eye-share');
 	graphPanel.dispose();
 
 	// Verify commands work in Extension Host
-	await vscode.commands.executeCommand('gitview.copyCommitHash', firstCommit);
+	await vscode.commands.executeCommand('tiller.copyCommitHash', firstCommit);
 	const clipboardText = await vscode.env.clipboard.readText();
 	assert.strictEqual(clipboardText, firstCommit.commit.hash);
 
-	await vscode.commands.executeCommand('gitview.refresh');
+	await vscode.commands.executeCommand('tiller.refresh');
 
 	console.log('[vscode-test] All Extension Host checks passed!');
 }

@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 import { getFileContentAtRef } from './git';
 
-export const GITVIEW_SCHEME = 'gitview';
+export const TILLER_SCHEME = 'tiller';
 
-export function buildGitViewUri(repoPath: string, ref: string, filePath: string): vscode.Uri {
+export function buildTillerUri(repoPath: string, ref: string, filePath: string): vscode.Uri {
 	const query = new URLSearchParams({
 		repo: repoPath,
 		ref,
@@ -11,13 +11,13 @@ export function buildGitViewUri(repoPath: string, ref: string, filePath: string)
 	}).toString();
 
 	return vscode.Uri.from({
-		scheme: GITVIEW_SCHEME,
+		scheme: TILLER_SCHEME,
 		path: `/${filePath}`,
 		query,
 	});
 }
 
-export class GitViewContentProvider implements vscode.TextDocumentContentProvider {
+export class TillerContentProvider implements vscode.TextDocumentContentProvider {
 	async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
 		const params = new URLSearchParams(uri.query);
 		const repoPath = params.get('repo') ?? '';

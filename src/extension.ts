@@ -1,11 +1,11 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
-	buildGitViewUri,
-	GITVIEW_SCHEME,
-	GitViewContentProvider,
+	buildTillerUri,
+	TILLER_SCHEME,
+	TillerContentProvider,
 } from './contentProvider';
-import { GitViewDecorationProvider } from './decorationProvider';
+import { TillerDecorationProvider } from './decorationProvider';
 import { CommitGraphManager } from './graphPanel';
 import { RepoWatcher } from './repoWatcher';
 import {
@@ -31,7 +31,7 @@ import {
 	ChangedFileNode,
 	ChangeScopeNode,
 	CommitNode,
-	GitViewTreeProvider,
+	TillerTreeProvider,
 	GroupNode,
 	LoadMoreCommitsNode,
 	RepoNode,
@@ -43,20 +43,20 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export interface GitViewApi {
-	provider: GitViewTreeProvider;
-	treeView: vscode.TreeView<import('./treeProvider').GitViewNode>;
+export interface TillerApi {
+	provider: TillerTreeProvider;
+	treeView: vscode.TreeView<import('./treeProvider').TillerNode>;
 	graphManager: CommitGraphManager;
 }
 
-export function activate(context: vscode.ExtensionContext): GitViewApi {
-	const output = vscode.window.createOutputChannel('GitView');
+export function activate(context: vscode.ExtensionContext): TillerApi {
+	const output = vscode.window.createOutputChannel('Tiller');
 	const log = (message: string) => output.appendLine(`[${new Date().toISOString()}] ${message}`);
-	log('GitView activated');
+	log('Tiller activated');
 
-	let provider: GitViewTreeProvider;
+	let provider: TillerTreeProvider;
 	let graphManager: CommitGraphManager;
-	let treeView: vscode.TreeView<import('./treeProvider').GitViewNode>;
+	let treeView: vscode.TreeView<import('./treeProvider').TillerNode>;
 
 	const updateBadge = (repos: readonly import('./git').RepoInfo[]) => {
 		if (!treeView) {
@@ -76,17 +76,17 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		void provider.refreshRepo(repoPath);
 		void graphManager.refreshRepo(repoPath);
 	}, log);
-	provider = new GitViewTreeProvider(log, (repos) => {
+	provider = new TillerTreeProvider(log, (repos) => {
 		void repoWatcher.syncRepos(repos.map((r) => r.path));
 		updateBadge(repos);
 	});
 	graphManager = new CommitGraphManager(provider.cache, (repoPath) =>
 		provider.refreshRepo(repoPath)
 	);
-	const contentProvider = new GitViewContentProvider();
-	const decorationProvider = new GitViewDecorationProvider();
+	const contentProvider = new TillerContentProvider();
+	const decorationProvider = new TillerDecorationProvider();
 
-	treeView = vscode.window.createTreeView('gitview.repositories', {
+	treeView = vscode.window.createTreeView('tiller.repositories', {
 		treeDataProvider: provider,
 		showCollapseAll: true,
 	});
@@ -140,7 +140,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		repoWatcher,
 		graphManager,
 		treeView,
-		vscode.workspace.registerTextDocumentContentProvider(GITVIEW_SCHEME, contentProvider),
+		vscode.workspace.registerTextDocumentContentProvider(TILLER_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
 		vscode.workspace.onDidSaveTextDocument((doc) => refreshUris([doc.uri])),
@@ -150,24 +150,24 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			refreshUris(e.files.flatMap((f) => [f.oldUri, f.newUri]))
 		),
 		vscode.workspace.onDidChangeConfiguration((e) => {
-			if (e.affectsConfiguration('gitview')) {
+			if (e.affectsConfiguration('tiller')) {
 				provider.refresh();
 			}
 		}),
-		vscode.commands.registerCommand('gitview.refresh', () => provider.refresh()),
-		vscode.commands.registerCommand('gitview.openCommitGraph', async (node?: RepoNode | GroupNode) => {
+		vscode.commands.registerCommand('tiller.refresh', () => provider.refresh()),
+		vscode.commands.registerCommand('tiller.openCommitGraph', async (node?: RepoNode | GroupNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
 			}
 			await graphManager.open(target.repoPath, target.repoName);
 		}),
-		vscode.commands.registerCommand('gitview.loadMoreCommits', (node: LoadMoreCommitsNode) => {
+		vscode.commands.registerCommand('tiller.loadMoreCommits', (node: LoadMoreCommitsNode) => {
 			if (node && node.kind === 'loadMoreCommits') {
 				provider.loadMoreCommits(node);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.switchBranch', async (node?: RepoNode | GroupNode) => {
+		vscode.commands.registerCommand('tiller.switchBranch', async (node?: RepoNode | GroupNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -196,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Switch branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.checkoutBranch', async (node: BranchNode) => {
+		vscode.commands.registerCommand('tiller.checkoutBranch', async (node: BranchNode) => {
 			if (!node || node.kind !== 'branch') {
 				return;
 			}
@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Checkout failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.createBranch', async (node: GroupNode) => {
+		vscode.commands.registerCommand('tiller.createBranch', async (node: GroupNode) => {
 			if (!node || node.kind !== 'group') {
 				return;
 			}
@@ -225,7 +225,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Create branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.deleteBranch', async (node: BranchNode) => {
+		vscode.commands.registerCommand('tiller.deleteBranch', async (node: BranchNode) => {
 			if (!node || node.kind !== 'branch' || node.branch.isRemote) {
 				return;
 			}
@@ -245,7 +245,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Delete branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.stashPush', async (node: GroupNode) => {
+		vscode.commands.registerCommand('tiller.stashPush', async (node: GroupNode) => {
 			if (!node || node.kind !== 'group') {
 				return;
 			}
@@ -263,7 +263,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.stashApply', async (node: StashNode) => {
+		vscode.commands.registerCommand('tiller.stashApply', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -274,7 +274,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Apply stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.stashPop', async (node: StashNode) => {
+		vscode.commands.registerCommand('tiller.stashPop', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -285,7 +285,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Pop stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.stashDrop', async (node: StashNode) => {
+		vscode.commands.registerCommand('tiller.stashDrop', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -304,45 +304,45 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Drop stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.openWorkingFileDiff', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('tiller.openWorkingFileDiff', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
 			const fileName = path.basename(node.file.path);
 			const leftPath = node.file.previousPath ?? node.file.path;
 			if (node.file.staged) {
-				const leftUri = buildGitViewUri(
+				const leftUri = buildTillerUri(
 					node.repoPath,
 					node.file.status === 'A' ? '' : 'HEAD',
 					leftPath
 				);
-				const rightUri = buildGitViewUri(
+				const rightUri = buildTillerUri(
 					node.repoPath,
 					node.file.status === 'D' ? '' : 'INDEX',
 					node.file.path
 				);
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Staged)`);
 			} else {
-				const leftUri = buildGitViewUri(
+				const leftUri = buildTillerUri(
 					node.repoPath,
 					node.file.status === '?' ? '' : 'INDEX',
 					leftPath
 				);
 				const rightUri =
 					node.file.status === 'D'
-						? buildGitViewUri(node.repoPath, '', node.file.path)
+						? buildTillerUri(node.repoPath, '', node.file.path)
 						: vscode.Uri.file(path.join(node.repoPath, node.file.path));
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Working Tree)`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.openWorkingFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('tiller.openWorkingFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile' || node.file.status === 'D') {
 				return;
 			}
 			const fileUri = vscode.Uri.file(path.join(node.repoPath, node.file.path));
 			await vscode.window.showTextDocument(fileUri);
 		}),
-		vscode.commands.registerCommand('gitview.stageFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('tiller.stageFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
@@ -353,7 +353,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Stage failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.stageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.stageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -365,7 +365,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Stage all failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.unstageFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('tiller.unstageFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
@@ -376,7 +376,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Unstage failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.unstageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.unstageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -388,7 +388,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Unstage all failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.discardFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('tiller.discardFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile' || node.file.staged) {
 				return;
 			}
@@ -408,7 +408,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Discard failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -450,7 +450,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				vscode.window.showErrorMessage(`Commit failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -459,7 +459,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `GitView: Pushing ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `Tiller: Pushing ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await pushRepo(target.repoPath);
@@ -467,12 +467,12 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('GitView: Push completed', 3000);
+				vscode.window.setStatusBarMessage('Tiller: Push completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Push failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.pull', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.pull', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -481,7 +481,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `GitView: Pulling ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `Tiller: Pulling ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await pullRepo(target.repoPath);
@@ -489,12 +489,12 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('GitView: Pull completed', 3000);
+				vscode.window.setStatusBarMessage('Tiller: Pull completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Pull failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.fetch', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('tiller.fetch', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -503,7 +503,7 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `GitView: Fetching ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `Tiller: Fetching ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await fetchRepo(target.repoPath);
@@ -511,24 +511,24 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('GitView: Fetch completed', 3000);
+				vscode.window.setStatusBarMessage('Tiller: Fetch completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Fetch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('gitview.copyCommitHash', async (node: CommitNode) => {
+		vscode.commands.registerCommand('tiller.copyCommitHash', async (node: CommitNode) => {
 			if (!node || node.kind !== 'commit') {
 				return;
 			}
 			await vscode.env.clipboard.writeText(node.commit.hash);
 		}),
-		vscode.commands.registerCommand('gitview.openFileDiff', async (node: ChangedFileNode) => {
+		vscode.commands.registerCommand('tiller.openFileDiff', async (node: ChangedFileNode) => {
 			if (!node || node.kind !== 'changedFile') {
 				return;
 			}
 			const leftPath = node.file.previousPath ?? node.file.path;
-			const leftUri = buildGitViewUri(node.repoPath, node.baseRef, leftPath);
-			const rightUri = buildGitViewUri(node.repoPath, node.targetRef, node.file.path);
+			const leftUri = buildTillerUri(node.repoPath, node.baseRef, leftPath);
+			const rightUri = buildTillerUri(node.repoPath, node.targetRef, node.file.path);
 			await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, node.diffTitle);
 		})
 	);

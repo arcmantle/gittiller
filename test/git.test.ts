@@ -35,7 +35,7 @@ import {
 const tempDirs: string[] = [];
 
 async function createTempRepo(): Promise<string> {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-test-'));
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tiller-test-'));
 	tempDirs.push(dir);
 	await runGit(dir, ['init', '-b', 'main']);
 	await runGit(dir, ['config', 'user.name', 'Test User']);
@@ -55,7 +55,7 @@ afterEach(async () => {
 	}
 });
 
-describe('gitview git operations', () => {
+describe('tiller git operations', () => {
 	it('discovers repositories and reads commits, branches, tags, and stashes', async () => {
 		const repoDir = await createTempRepo();
 
@@ -145,7 +145,7 @@ describe('gitview git operations', () => {
 
 	it('reads working tree changes, stages, unstages, discards, commits, and pushes', async () => {
 		const repoDir = await createTempRepo();
-		const remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-remote-'));
+		const remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tiller-remote-'));
 		tempDirs.push(remoteDir);
 		await runGit(remoteDir, ['init', '--bare']);
 		await runGit(repoDir, ['remote', 'add', 'origin', remoteDir]);
@@ -203,7 +203,7 @@ describe('gitview git operations', () => {
 	});
 
 	it('respects excludePaths in discoverRepos and supports createBranch/checkoutRef from commit', async () => {
-		const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-ws-'));
+		const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tiller-ws-'));
 		tempDirs.push(workspaceDir);
 
 		const includedRepo = path.join(workspaceDir, 'app');

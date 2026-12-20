@@ -1,13 +1,13 @@
 {
-	"name": "gitview",
-	"displayName": "GitView",
+	"name": "tiller",
+	"displayName": "Tiller",
 	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
 	"version": "0.1.0",
 	"publisher": "arcmantle",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/arcmantle/gitview.git"
+		"url": "https://github.com/arcmantle/tiller.git"
 	},
 	"engines": {
 		"vscode": "^1.90.0"
@@ -21,45 +21,45 @@
 		"viewsContainers": {
 			"activitybar": [
 				{
-					"id": "gitview",
-					"title": "GitView",
-					"icon": "media/gitview.svg"
+					"id": "tiller",
+					"title": "Tiller",
+					"icon": "media/tiller.svg"
 				}
 			]
 		},
 		"views": {
-			"gitview": [
+			"tiller": [
 				{
-					"id": "gitview.repositories",
+					"id": "tiller.repositories",
 					"name": "Repositories",
-					"icon": "media/gitview.svg"
+					"icon": "media/tiller.svg"
 				}
 			]
 		},
 		"viewsWelcome": [
 			{
-				"view": "gitview.repositories",
+				"view": "tiller.repositories",
 				"contents": "No Git repositories found in the open workspace folders.\n[Open Folder](command:vscode.openFolder)"
 			}
 		],
 		"configuration": {
-			"title": "GitView",
+			"title": "Tiller",
 			"properties": {
-				"gitview.maxScanDepth": {
+				"tiller.maxScanDepth": {
 					"type": "number",
 					"default": 3,
 					"minimum": 0,
 					"maximum": 10,
 					"description": "Maximum folder depth to scan for Git repositories in each workspace folder."
 				},
-				"gitview.commitsPageSize": {
+				"tiller.commitsPageSize": {
 					"type": "number",
 					"default": 50,
 					"minimum": 10,
 					"maximum": 500,
 					"description": "Number of commits to load per page."
 				},
-				"gitview.excludePaths": {
+				"tiller.excludePaths": {
 					"type": "array",
 					"items": {
 						"type": "string"
@@ -71,321 +71,321 @@
 		},
 		"commands": [
 			{
-				"command": "gitview.refresh",
+				"command": "tiller.refresh",
 				"title": "Refresh",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(refresh)"
 			},
 			{
-				"command": "gitview.openCommitGraph",
+				"command": "tiller.openCommitGraph",
 				"title": "Open Commit Graph",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(git-merge)"
 			},
 			{
-				"command": "gitview.switchBranch",
+				"command": "tiller.switchBranch",
 				"title": "Switch Branch...",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(arrow-swap)"
 			},
 			{
-				"command": "gitview.checkoutBranch",
+				"command": "tiller.checkoutBranch",
 				"title": "Switch to Branch",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(arrow-swap)"
 			},
 			{
-				"command": "gitview.createBranch",
+				"command": "tiller.createBranch",
 				"title": "Create Branch...",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(add)"
 			},
 			{
-				"command": "gitview.deleteBranch",
+				"command": "tiller.deleteBranch",
 				"title": "Delete Branch",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(trash)"
 			},
 			{
-				"command": "gitview.stashPush",
+				"command": "tiller.stashPush",
 				"title": "Stash Changes...",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(archive)"
 			},
 			{
-				"command": "gitview.stashApply",
+				"command": "tiller.stashApply",
 				"title": "Apply Stash",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(git-pull-request-go-to-changes)"
 			},
 			{
-				"command": "gitview.stashPop",
+				"command": "tiller.stashPop",
 				"title": "Pop Stash",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(export)"
 			},
 			{
-				"command": "gitview.stashDrop",
+				"command": "tiller.stashDrop",
 				"title": "Drop Stash",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(trash)"
 			},
 			{
-				"command": "gitview.copyCommitHash",
+				"command": "tiller.copyCommitHash",
 				"title": "Copy Commit SHA",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(copy)"
 			},
 			{
-				"command": "gitview.loadMoreCommits",
+				"command": "tiller.loadMoreCommits",
 				"title": "Load More Commits",
-				"category": "GitView"
+				"category": "Tiller"
 			},
 			{
-				"command": "gitview.openFileDiff",
+				"command": "tiller.openFileDiff",
 				"title": "Open File Diff",
-				"category": "GitView"
+				"category": "Tiller"
 			},
 			{
-				"command": "gitview.openWorkingFileDiff",
+				"command": "tiller.openWorkingFileDiff",
 				"title": "Open Working File Diff",
-				"category": "GitView"
+				"category": "Tiller"
 			},
 			{
-				"command": "gitview.openWorkingFile",
+				"command": "tiller.openWorkingFile",
 				"title": "Open File",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(go-to-file)"
 			},
 			{
-				"command": "gitview.stageFile",
+				"command": "tiller.stageFile",
 				"title": "Stage Changes",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(add)"
 			},
 			{
-				"command": "gitview.stageAll",
+				"command": "tiller.stageAll",
 				"title": "Stage All Changes",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(add)"
 			},
 			{
-				"command": "gitview.unstageFile",
+				"command": "tiller.unstageFile",
 				"title": "Unstage Changes",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(remove)"
 			},
 			{
-				"command": "gitview.unstageAll",
+				"command": "tiller.unstageAll",
 				"title": "Unstage All Changes",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(remove)"
 			},
 			{
-				"command": "gitview.discardFile",
+				"command": "tiller.discardFile",
 				"title": "Discard Changes",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(discard)"
 			},
 			{
-				"command": "gitview.commit",
+				"command": "tiller.commit",
 				"title": "Commit...",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(check)"
 			},
 			{
-				"command": "gitview.push",
+				"command": "tiller.push",
 				"title": "Push",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(cloud-upload)"
 			},
 			{
-				"command": "gitview.pull",
+				"command": "tiller.pull",
 				"title": "Pull",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(cloud-download)"
 			},
 			{
-				"command": "gitview.fetch",
+				"command": "tiller.fetch",
 				"title": "Fetch",
-				"category": "GitView",
+				"category": "Tiller",
 				"icon": "$(sync)"
 			}
 		],
 		"menus": {
 			"commandPalette": [
 				{
-					"command": "gitview.checkoutBranch",
+					"command": "tiller.checkoutBranch",
 					"when": "false"
 				},
 				{
-					"command": "gitview.createBranch",
+					"command": "tiller.createBranch",
 					"when": "false"
 				},
 				{
-					"command": "gitview.deleteBranch",
+					"command": "tiller.deleteBranch",
 					"when": "false"
 				},
 				{
-					"command": "gitview.stashPush",
+					"command": "tiller.stashPush",
 					"when": "false"
 				},
 				{
-					"command": "gitview.stashApply",
+					"command": "tiller.stashApply",
 					"when": "false"
 				},
 				{
-					"command": "gitview.stashPop",
+					"command": "tiller.stashPop",
 					"when": "false"
 				},
 				{
-					"command": "gitview.stashDrop",
+					"command": "tiller.stashDrop",
 					"when": "false"
 				},
 				{
-					"command": "gitview.copyCommitHash",
+					"command": "tiller.copyCommitHash",
 					"when": "false"
 				},
 				{
-					"command": "gitview.loadMoreCommits",
+					"command": "tiller.loadMoreCommits",
 					"when": "false"
 				},
 				{
-					"command": "gitview.openFileDiff",
+					"command": "tiller.openFileDiff",
 					"when": "false"
 				},
 				{
-					"command": "gitview.openWorkingFileDiff",
+					"command": "tiller.openWorkingFileDiff",
 					"when": "false"
 				},
 				{
-					"command": "gitview.stageFile",
+					"command": "tiller.stageFile",
 					"when": "false"
 				},
 				{
-					"command": "gitview.unstageFile",
+					"command": "tiller.unstageFile",
 					"when": "false"
 				},
 				{
-					"command": "gitview.discardFile",
+					"command": "tiller.discardFile",
 					"when": "false"
 				},
 				{
-					"command": "gitview.openWorkingFile",
+					"command": "tiller.openWorkingFile",
 					"when": "false"
 				}
 			],
 			"view/title": [
 				{
-					"command": "gitview.refresh",
-					"when": "view == gitview.repositories",
+					"command": "tiller.refresh",
+					"when": "view == tiller.repositories",
 					"group": "navigation"
 				}
 			],
 			"view/item/context": [
 				{
-					"command": "gitview.openCommitGraph",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == commitsGroup)",
+					"command": "tiller.openCommitGraph",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == commitsGroup)",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.switchBranch",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == branchesGroup)",
+					"command": "tiller.switchBranch",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == branchesGroup)",
 					"group": "inline@2"
 				},
 				{
-					"command": "gitview.commit",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup || viewItem == stagedScope)",
+					"command": "tiller.commit",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == changesGroup || viewItem == stagedScope)",
 					"group": "inline@3"
 				},
 				{
-					"command": "gitview.push",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"command": "tiller.push",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == changesGroup)",
 					"group": "inline@4"
 				},
 				{
-					"command": "gitview.pull",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"command": "tiller.pull",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == changesGroup)",
 					"group": "1_sync@1"
 				},
 				{
-					"command": "gitview.fetch",
-					"when": "view == gitview.repositories && (viewItem == repo || viewItem == changesGroup)",
+					"command": "tiller.fetch",
+					"when": "view == tiller.repositories && (viewItem == repo || viewItem == changesGroup)",
 					"group": "1_sync@2"
 				},
 				{
-					"command": "gitview.stageAll",
-					"when": "view == gitview.repositories && (viewItem == changesGroup || viewItem == unstagedScope)",
+					"command": "tiller.stageAll",
+					"when": "view == tiller.repositories && (viewItem == changesGroup || viewItem == unstagedScope)",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.unstageAll",
-					"when": "view == gitview.repositories && viewItem == stagedScope",
+					"command": "tiller.unstageAll",
+					"when": "view == tiller.repositories && viewItem == stagedScope",
 					"group": "inline@4"
 				},
 				{
-					"command": "gitview.unstageAll",
-					"when": "view == gitview.repositories && viewItem == changesGroup",
+					"command": "tiller.unstageAll",
+					"when": "view == tiller.repositories && viewItem == changesGroup",
 					"group": "2_stage@1"
 				},
 				{
-					"command": "gitview.openWorkingFile",
-					"when": "view == gitview.repositories && (viewItem == unstagedFile || viewItem == stagedFile)",
+					"command": "tiller.openWorkingFile",
+					"when": "view == tiller.repositories && (viewItem == unstagedFile || viewItem == stagedFile)",
 					"group": "inline@0"
 				},
 				{
-					"command": "gitview.stageFile",
-					"when": "view == gitview.repositories && viewItem == unstagedFile",
+					"command": "tiller.stageFile",
+					"when": "view == tiller.repositories && viewItem == unstagedFile",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.discardFile",
-					"when": "view == gitview.repositories && viewItem == unstagedFile",
+					"command": "tiller.discardFile",
+					"when": "view == tiller.repositories && viewItem == unstagedFile",
 					"group": "inline@2"
 				},
 				{
-					"command": "gitview.unstageFile",
-					"when": "view == gitview.repositories && viewItem == stagedFile",
+					"command": "tiller.unstageFile",
+					"when": "view == tiller.repositories && viewItem == stagedFile",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.createBranch",
-					"when": "view == gitview.repositories && viewItem == branchesGroup",
+					"command": "tiller.createBranch",
+					"when": "view == tiller.repositories && viewItem == branchesGroup",
 					"group": "inline@3"
 				},
 				{
-					"command": "gitview.stashPush",
-					"when": "view == gitview.repositories && viewItem == stashesGroup",
+					"command": "tiller.stashPush",
+					"when": "view == tiller.repositories && viewItem == stashesGroup",
 					"group": "inline"
 				},
 				{
-					"command": "gitview.checkoutBranch",
-					"when": "view == gitview.repositories && (viewItem == localBranch || viewItem == remoteBranch)",
+					"command": "tiller.checkoutBranch",
+					"when": "view == tiller.repositories && (viewItem == localBranch || viewItem == remoteBranch)",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.deleteBranch",
-					"when": "view == gitview.repositories && viewItem == localBranch",
+					"command": "tiller.deleteBranch",
+					"when": "view == tiller.repositories && viewItem == localBranch",
 					"group": "inline@2"
 				},
 				{
-					"command": "gitview.stashApply",
-					"when": "view == gitview.repositories && viewItem == stash",
+					"command": "tiller.stashApply",
+					"when": "view == tiller.repositories && viewItem == stash",
 					"group": "inline@1"
 				},
 				{
-					"command": "gitview.stashPop",
-					"when": "view == gitview.repositories && viewItem == stash",
+					"command": "tiller.stashPop",
+					"when": "view == tiller.repositories && viewItem == stash",
 					"group": "inline@2"
 				},
 				{
-					"command": "gitview.stashDrop",
-					"when": "view == gitview.repositories && viewItem == stash",
+					"command": "tiller.stashDrop",
+					"when": "view == tiller.repositories && viewItem == stash",
 					"group": "inline@3"
 				},
 				{
-					"command": "gitview.copyCommitHash",
-					"when": "view == gitview.repositories && viewItem == commit",
+					"command": "tiller.copyCommitHash",
+					"when": "view == tiller.repositories && viewItem == commit",
 					"group": "inline@1"
 				}
 			]
@@ -397,8 +397,8 @@
 		"typecheck": "tsc --noEmit",
 		"test": "bun test test/git.test.ts test/branchTree.test.ts test/repoCache.test.ts test/commitGraph.test.ts",
 		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts",
-		"package": "bun run build && ./node_modules/.bin/vsce package --no-dependencies -o gitview.vsix",
-		"install:local": "bun run package && code --install-extension gitview.vsix --force"
+		"package": "bun run build && ./node_modules/.bin/vsce package --no-dependencies -o tiller.vsix",
+		"install:local": "bun run package && code --install-extension tiller.vsix --force"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.5.0",

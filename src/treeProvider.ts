@@ -19,7 +19,7 @@ import {
 } from './git';
 import { RepoCache } from './repoCache';
 
-export type GitViewNode =
+export type TillerNode =
 	| RepoNode
 	| GroupNode
 	| ChangeScopeNode
@@ -116,7 +116,7 @@ export class LoadMoreCommitsNode extends vscode.TreeItem {
 		this.iconPath = new vscode.ThemeIcon('ellipsis', new vscode.ThemeColor('descriptionForeground'));
 		this.contextValue = 'loadMoreCommits';
 		this.command = {
-			command: 'gitview.loadMoreCommits',
+			command: 'tiller.loadMoreCommits',
 			title: 'Load More Commits',
 			arguments: [this],
 		};
@@ -256,7 +256,7 @@ export class ChangedFileNode extends vscode.TreeItem {
 		this.resourceUri = buildFileDecoUri(repoPath, targetRef || baseRef, file.path, file.status);
 		this.contextValue = 'changedFile';
 		this.command = {
-			command: 'gitview.openFileDiff',
+			command: 'tiller.openFileDiff',
 			title: 'Open File Diff',
 			arguments: [this],
 		};
@@ -312,15 +312,15 @@ export class WorkingFileNode extends vscode.TreeItem {
 		);
 		this.contextValue = file.staged ? 'stagedFile' : 'unstagedFile';
 		this.command = {
-			command: 'gitview.openWorkingFileDiff',
+			command: 'tiller.openWorkingFileDiff',
 			title: 'Open Working File Diff',
 			arguments: [this],
 		};
 	}
 }
 
-export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode> {
-	private readonly _onDidChangeTreeData = new vscode.EventEmitter<GitViewNode | undefined | void>();
+export class TillerTreeProvider implements vscode.TreeDataProvider<TillerNode> {
+	private readonly _onDidChangeTreeData = new vscode.EventEmitter<TillerNode | undefined | void>();
 	readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
 	readonly cache = new RepoCache();
@@ -356,7 +356,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		return bestMatch;
 	}
 
-	refresh(node?: GitViewNode): void {
+	refresh(node?: TillerNode): void {
 		if (!node) {
 			this.cache.invalidateAll();
 		}
@@ -385,18 +385,18 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		this._onDidChangeTreeData.fire(node.parent);
 	}
 
-	getTreeItem(element: GitViewNode): vscode.TreeItem {
+	getTreeItem(element: TillerNode): vscode.TreeItem {
 		return element;
 	}
 
-	getParent(element: GitViewNode): GitViewNode | undefined {
+	getParent(element: TillerNode): TillerNode | undefined {
 		if (element.kind === 'repo') {
 			return undefined;
 		}
 		return element.parent;
 	}
 
-	async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
+	async getChildren(element?: TillerNode): Promise<TillerNode[]> {
 		try {
 			if (!element) {
 				const folders = vscode.workspace.workspaceFolders ?? [];
@@ -406,7 +406,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 					this.repoNodes.clear();
 					return [];
 				}
-				const config = vscode.workspace.getConfiguration('gitview');
+				const config = vscode.workspace.getConfiguration('tiller');
 				const maxDepth = config.get<number>('maxScanDepth', 3);
 				const excludePaths = config.get<string[]>('excludePaths', []);
 				const repos = await discoverRepos(
@@ -463,7 +463,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 				switch (element.groupKind) {
 					case 'changes': {
 						const changes = await this.cache.getWorkingTreeChanges(element.repoPath);
-						const nodes: GitViewNode[] = [];
+						const nodes: TillerNode[] = [];
 						if (changes.staged.length > 0) {
 							nodes.push(new ChangeScopeNode(element, element.repoPath, 'staged', changes.staged));
 						}
@@ -479,7 +479,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 						const branches = await this.cache.getBranches(element.repoPath);
 						const local = branches.filter((b) => !b.isRemote);
 						const remote = branches.filter((b) => b.isRemote);
-						const nodes: GitViewNode[] = [];
+						const nodes: TillerNode[] = [];
 						if (local.length > 0) {
 							nodes.push(new BranchScopeNode(element, element.repoPath, 'local', buildBranchTree(local)));
 						}
@@ -550,12 +550,12 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		parent: GroupNode | BranchNode,
 		repoPath: string,
 		ref?: string
-	): Promise<GitViewNode[]> {
+	): Promise<TillerNode[]> {
 		const limit = this.commitLimits.get(this.commitLimitKey(repoPath, ref)) ?? this.getCommitsPageSize();
 		const commits = await this.cache.getCommits(repoPath, limit + 1, ref);
 		const hasMore = commits.length > limit;
 		const visible = hasMore ? commits.slice(0, limit) : commits;
-		const nodes: GitViewNode[] = visible.map((commit) => new CommitNode(parent, repoPath, commit));
+		const nodes: TillerNode[] = visible.map((commit) => new CommitNode(parent, repoPath, commit));
 		if (hasMore) {
 			nodes.push(new LoadMoreCommitsNode(parent, repoPath, ref));
 		}
@@ -567,11 +567,11 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		repoPath: string,
 		folder: BranchTreeFolder,
 		childrenAreRemoteRoots: boolean
-	): GitViewNode[] {
-		const folderNodes: GitViewNode[] = folder.folders.map(
+	): TillerNode[] {
+		const folderNodes: TillerNode[] = folder.folders.map(
 			(child) => new BranchFolderNode(parent, repoPath, child, childrenAreRemoteRoots)
 		);
-		const branchNodes: GitViewNode[] = folder.branches.map(
+		const branchNodes: TillerNode[] = folder.branches.map(
 			(leaf) => new BranchNode(parent, repoPath, leaf.branch, leaf.label)
 		);
 		return [...folderNodes, ...branchNodes];
@@ -579,7 +579,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 	private getCommitsPageSize(): number {
 		return vscode.workspace
-			.getConfiguration('gitview')
+			.getConfiguration('tiller')
 			.get<number>('commitsPageSize', 50);
 	}
 }

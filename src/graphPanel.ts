@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { computeGraphLayout, GraphLayout } from './commitGraph';
-import { buildGitViewUri } from './contentProvider';
+import { buildTillerUri } from './contentProvider';
 import {
 	ChangedFileInfo,
 	checkoutRef,
@@ -53,7 +53,7 @@ export class CommitGraphManager implements vscode.Disposable {
 
 		const name = repoName || path.basename(repoPath);
 		const panel = vscode.window.createWebviewPanel(
-			'gitview.commitGraph',
+			'tiller.commitGraph',
 			`Git Graph: ${name}`,
 			vscode.ViewColumn.Active,
 			{
@@ -196,8 +196,8 @@ export class CommitGraphManager implements vscode.Disposable {
 				const leftPath = msg.file.previousPath ?? msg.file.path;
 				const baseRef = msg.file.status === 'A' ? '' : `${msg.hash}^`;
 				const targetRef = msg.file.status === 'D' ? '' : msg.hash;
-				const leftUri = buildGitViewUri(state.repoPath, baseRef, leftPath);
-				const rightUri = buildGitViewUri(state.repoPath, targetRef, msg.file.path);
+				const leftUri = buildTillerUri(state.repoPath, baseRef, leftPath);
+				const rightUri = buildTillerUri(state.repoPath, targetRef, msg.file.path);
 				const title = `${path.basename(msg.file.path)} (${msg.shortHash})`;
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title);
 				break;

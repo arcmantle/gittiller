@@ -8,7 +8,7 @@ import { RepoCache } from '../src/repoCache';
 const tempDirs: string[] = [];
 
 async function createTempRepo(): Promise<string> {
-	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-cache-'));
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tiller-cache-'));
 	tempDirs.push(dir);
 	await runGit(dir, ['init', '-b', 'main']);
 	await runGit(dir, ['config', 'user.name', 'Test User']);

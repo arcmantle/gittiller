@@ -1,10 +1,10 @@
-# GitView
+# Tiller
 
 Lightweight VS Code extension for browsing workspace Git repositories, working tree changes, commits, branches, tags, stashes, and an interactive Commit Graph.
 
 ## Features
 
-- **Workspace Repository Discovery**: Scans open workspace folders for Git repositories (with configurable `gitview.maxScanDepth` and `gitview.excludePaths`), showing current branch, dirty status, and ahead/behind counts (`↑N ↓M`).
+- **Workspace Repository Discovery**: Scans open workspace folders for Git repositories (with configurable `tiller.maxScanDepth` and `tiller.excludePaths`), showing current branch, dirty status, and ahead/behind counts (`↑N ↓M`).
 - **Activity Bar Badge**: Displays the total number of uncommitted changes across discovered repositories on startup.
 - **Working Tree Changes**: View Staged and Unstaged changes with Git status badges, open side-by-side diffs or jump directly to the file, stage/unstage individual files or all changes, discard changes, commit, push, pull, and fetch.
 - **Branches**: Grouped into `Local` and `Remotes`, nested by `/` prefixes, expandable to inspect commits on any branch. Switch branches inline or via the fuzzy **Switch Branch...** QuickPick, create new branches, or delete local branches.
