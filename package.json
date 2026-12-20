@@ -58,6 +58,14 @@
 					"minimum": 10,
 					"maximum": 500,
 					"description": "Number of commits to load per page."
+				},
+				"gitview.excludePaths": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": [],
+					"description": "Folder names or workspace-relative paths to exclude when scanning for Git repositories (for example, test-repos)."
 				}
 			}
 		},
@@ -142,6 +150,12 @@
 				"command": "gitview.openWorkingFileDiff",
 				"title": "Open Working File Diff",
 				"category": "GitView"
+			},
+			{
+				"command": "gitview.openWorkingFile",
+				"title": "Open File",
+				"category": "GitView",
+				"icon": "$(go-to-file)"
 			},
 			{
 				"command": "gitview.stageFile",
@@ -255,6 +269,10 @@
 				{
 					"command": "gitview.discardFile",
 					"when": "false"
+				},
+				{
+					"command": "gitview.openWorkingFile",
+					"when": "false"
 				}
 			],
 			"view/title": [
@@ -309,6 +327,11 @@
 					"command": "gitview.unstageAll",
 					"when": "view == gitview.repositories && viewItem == changesGroup",
 					"group": "2_stage@1"
+				},
+				{
+					"command": "gitview.openWorkingFile",
+					"when": "view == gitview.repositories && (viewItem == unstagedFile || viewItem == stagedFile)",
+					"group": "inline@0"
 				},
 				{
 					"command": "gitview.stageFile",
@@ -373,7 +396,9 @@
 		"build:test": "bun build ./test/vscode/suite.ts --outdir dist/test --target node --external vscode --format cjs --sourcemap",
 		"typecheck": "tsc --noEmit",
 		"test": "bun test test/git.test.ts test/branchTree.test.ts test/repoCache.test.ts test/commitGraph.test.ts",
-		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts"
+		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts",
+		"package": "bun run build && ./node_modules/.bin/vsce package --no-dependencies -o gitview.vsix",
+		"install:local": "bun run package && code --install-extension gitview.vsix --force"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.5.0",
@@ -382,6 +407,10 @@
 		"@types/vscode": "^1.90.0",
 		"@vscode/test-electron": "^4.0.0",
 		"mocha": "^12.0.3",
-		"typescript": "^5.8.0"
-	}
+		"typescript": "^5.8.0",
+		"@vscode/vsce": "^4.1.1"
+	},
+	"activationEvents": [
+		"onStartupFinished"
+	]
 }

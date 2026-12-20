@@ -406,12 +406,13 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 					this.repoNodes.clear();
 					return [];
 				}
-				const maxDepth = vscode.workspace
-					.getConfiguration('gitview')
-					.get<number>('maxScanDepth', 3);
+				const config = vscode.workspace.getConfiguration('gitview');
+				const maxDepth = config.get<number>('maxScanDepth', 3);
+				const excludePaths = config.get<string[]>('excludePaths', []);
 				const repos = await discoverRepos(
 					folders.map((f) => f.uri.fsPath),
-					maxDepth
+					maxDepth,
+					excludePaths
 				);
 				this.log(`discovered ${repos.length} repo(s): ${repos.map((r) => r.name).join(', ')}`);
 				const pageSize = this.getCommitsPageSize();

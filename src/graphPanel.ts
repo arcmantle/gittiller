@@ -3,7 +3,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { computeGraphLayout, GraphLayout } from './commitGraph';
 import { buildGitViewUri } from './contentProvider';
-import { ChangedFileInfo, getGraphCommits } from './git';
+import {
+	ChangedFileInfo,
+	checkoutRef,
+	createBranch,
+	getGraphCommits,
+} from './git';
 import type { RepoCache } from './repoCache';
 
 const PAGE_SIZE = 150;
@@ -15,6 +20,8 @@ type WebviewMessage =
 	| { type: 'loadMore' }
 	| { type: 'selectCommit'; hash: string }
 	| { type: 'copyHash'; hash: string }
+	| { type: 'createBranchFromCommit'; hash: string; shortHash: string }
+	| { type: 'checkoutCommit'; hash: string; shortHash: string }
 	| { type: 'openDiff'; hash: string; shortHash: string; file: ChangedFileInfo };
 
 interface PanelState {
@@ -32,7 +39,10 @@ interface PanelState {
 export class CommitGraphManager implements vscode.Disposable {
 	private readonly panels = new Map<string, PanelState>();
 
-	constructor(private readonly cache: RepoCache) {}
+	constructor(
+		private readonly cache: RepoCache,
+		private readonly onRepoMutated?: (repoPath: string) => Promise<void>
+	) {}
 
 	async open(repoPath: string, repoName?: string): Promise<vscode.WebviewPanel> {
 		const existing = this.panels.get(repoPath);
@@ -133,6 +143,53 @@ export class CommitGraphManager implements vscode.Disposable {
 			case 'copyHash': {
 				await vscode.env.clipboard.writeText(msg.hash);
 				vscode.window.setStatusBarMessage(`Copied ${msg.hash.slice(0, 8)}`, 2000);
+				break;
+			}
+			case 'createBranchFromCommit': {
+				const name = await vscode.window.showInputBox({
+					prompt: `New branch name at ${msg.shortHash}`,
+					placeHolder: 'feature/my-branch',
+				});
+				if (!name || !name.trim()) {
+					return;
+				}
+				try {
+					await createBranch(state.repoPath, name.trim(), msg.hash);
+					if (this.onRepoMutated) {
+						await this.onRepoMutated(state.repoPath);
+					} else {
+						this.cache.invalidateRepo(state.repoPath);
+					}
+					await this.sendGraphData(state);
+				} catch (error) {
+					vscode.window.showErrorMessage(
+						`Create branch failed: ${error instanceof Error ? error.message : String(error)}`
+					);
+				}
+				break;
+			}
+			case 'checkoutCommit': {
+				const choice = await vscode.window.showWarningMessage(
+					`Checkout commit ${msg.shortHash} (detached HEAD)?`,
+					{ modal: true },
+					'Checkout'
+				);
+				if (choice !== 'Checkout') {
+					return;
+				}
+				try {
+					await checkoutRef(state.repoPath, msg.hash);
+					if (this.onRepoMutated) {
+						await this.onRepoMutated(state.repoPath);
+					} else {
+						this.cache.invalidateRepo(state.repoPath);
+					}
+					await this.sendGraphData(state);
+				} catch (error) {
+					vscode.window.showErrorMessage(
+						`Checkout failed: ${error instanceof Error ? error.message : String(error)}`
+					);
+				}
 				break;
 			}
 			case 'openDiff': {
@@ -616,8 +673,10 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 					<div class="header-cell">
 						Graph
 						<div class="col-resizer" data-resize="graph" title="Drag to resize Graph column (double-click to auto-fit)"></div>
-					</div>
-					<div class="header-cell">
+					</div>reateBranchBtn" title="Create branch from this commit">Create Branch...</button>
+				<button id="checkoutCommitBtn" title="Checkout this commit (detached HEAD)">Checkout</button>
+				<button id="copyShaBtn">Copy SHA</button>
+				<button id="closeDetailsBtn" title="Close (Esc)
 						Commit
 						<div class="col-resizer" data-resize="commit-author" title="Drag to resize Commit / Author columns"></div>
 					</div>
@@ -706,7 +765,9 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		const detailsBody = document.getElementById('detailsBody');
 		const detailsVResizer = document.getElementById('detailsVResizer');
 		const detailsTitle = document.getElementById('detailsTitle');
-		const metaPane = document.getElementById('metaPane');
+		const mreateBranchBtn = document.getElementById('createBranchBtn');
+		const checkoutCommitBtn = document.getElementById('checkoutCommitBtn');
+		const cetaPane = document.getElementById('metaPane');
 		const filesPane = document.getElementById('filesPane');
 		const copyShaBtn = document.getElementById('copyShaBtn');
 		const closeDetailsBtn = document.getElementById('closeDetailsBtn');
@@ -1143,12 +1204,68 @@ updateFilterIndicators() {
 		loadMoreBtn.addEventListener('click', () => vscode.postMessage({ type: 'loadMore' }));
 		copyShaBtn.addEventListener('click', () => {
 			if (selectedCommit) {
-				vscode.postMessage({ type: 'copyHash', hash: selectedCommit.hash });
+		function closeDetails() {
+			detailsResizer.classList.remove('open');
+			detailsEl.classList.remove('open');
+			selectedCommit = null;
+			for (const el of rowsEl.querySelectorAll('.commit-row.selected')) {
+				el.classList.remove('selected');
+			}
+		}
+
+		createBranchBtn.addEventListener('click', () => {
+			if (selectedCommit) {
+				vscode.postMessage({
+					type: 'createBranchFromCommit',
+					hash: selectedCommit.hash,
+					shortHash: selectedCommit.shortHash,
+				});
 			}
 		});
-		closeDetailsBtn.addEventListener('click', () => {
-			detailsResizer.classList.remove('open');
-		closeDetailsBtn.addEventListener('click', () => {
+		checkoutCommitBtn.addEventListener('click', () => {
+			if (selectedCommit) {
+				vscode.postMessage({
+					type: 'checkoutCommit',
+					hash: selectedCommit.hash,
+					shortHash: selectedCommit.shortHash,
+				});
+			}
+		});
+		closeDetailsBtn.addEventListener('click', closeDetails);
+
+		window.addEventListener('keydown', (event) => {
+			const tag = document.activeElement && document.activeElement.tagName;
+			const inInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+			if (event.key === 'Escape') {
+				if (inInput) {
+					document.activeElement.blur();
+				} else if (selectedCommit) {
+					closeDetails();
+				}
+				return;
+			}
+			if (inInput || currentRows.length === 0) {
+				return;
+			}
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const idx = selectedCommit
+					? currentRows.findIndex((r) => r.commit.hash === selectedCommit.hash)
+					: -1;
+				const nextIdx =
+					event.key === 'ArrowDown'
+						? idx < currentRows.length - 1
+							? idx + 1
+							: currentRows.length - 1
+						: idx > 0
+							? idx - 1
+							: 0;
+				const nextCommit = currentRows[nextIdx].commit;
+				const nextEl = rowsEl.querySelector('[data-hash="' + nextCommit.hash + '"]');
+				selectCommit(nextCommit, nextEl);
+				if (nextEl) {
+					nextEl.scrollIntoView({ block: 'nearest' });
+				}click', () => {
 			detailsEl.classList.remove('open');
 			selectedCommit = null;
 			for (const el of rowsEl.querySelectorAll('.commit-row.selected')) {

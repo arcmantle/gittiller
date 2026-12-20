@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
 	checkoutBranch,
+	checkoutRef,
 	commitChanges,
 	createBranch,
 	deleteBranch,
@@ -199,5 +200,40 @@ describe('gitview git operations', () => {
 		info = await getRepoInfo(repoDir);
 		expect(info.ahead).toBe(0);
 		expect(info.behind).toBe(0);
+	});
+
+	it('respects excludePaths in discoverRepos and supports createBranch/checkoutRef from commit', async () => {
+		const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitview-ws-'));
+		tempDirs.push(workspaceDir);
+
+		const includedRepo = path.join(workspaceDir, 'app');
+		const excludedRepo = path.join(workspaceDir, 'vendor', 'lib');
+		await fs.mkdir(includedRepo, { recursive: true });
+		await fs.mkdir(excludedRepo, { recursive: true });
+		await runGit(includedRepo, ['init', '-b', 'main']);
+		await runGit(includedRepo, ['config', 'user.name', 'Test User']);
+		await runGit(includedRepo, ['config', 'user.email', 'test@example.com']);
+		await fs.writeFile(path.join(includedRepo, 'f.txt'), '1\n');
+		await runGit(includedRepo, ['add', 'f.txt']);
+		await runGit(includedRepo, ['commit', '-m', 'c1']);
+		const c1 = (await getCommits(includedRepo, 1))[0].hash;
+		await fs.writeFile(path.join(includedRepo, 'f.txt'), '2\n');
+		await runGit(includedRepo, ['add', 'f.txt']);
+		await runGit(includedRepo, ['commit', '-m', 'c2']);
+
+		await runGit(excludedRepo, ['init', '-b', 'main']);
+
+		const all = await discoverRepos([workspaceDir], 3);
+		expect(all.map((r) => r.name).sort()).toEqual(['app', 'lib']);
+
+		const filtered = await discoverRepos([workspaceDir], 3, ['vendor']);
+		expect(filtered.map((r) => r.name)).toEqual(['app']);
+
+		await createBranch(includedRepo, 'from-c1', c1);
+		expect((await getRepoInfo(includedRepo)).branch).toBe('from-c1');
+		expect((await getCommits(includedRepo, 1))[0].hash).toBe(c1);
+
+		await checkoutRef(includedRepo, c1);
+		expect((await getRepoInfo(includedRepo)).branch).toStartWith('detached@');
 	});
 });

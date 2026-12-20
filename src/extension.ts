@@ -80,7 +80,9 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 		void repoWatcher.syncRepos(repos.map((r) => r.path));
 		updateBadge(repos);
 	});
-	graphManager = new CommitGraphManager(provider.cache);
+	graphManager = new CommitGraphManager(provider.cache, (repoPath) =>
+		provider.refreshRepo(repoPath)
+	);
 	const contentProvider = new GitViewContentProvider();
 	const decorationProvider = new GitViewDecorationProvider();
 
@@ -333,6 +335,13 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Working Tree)`);
 			}
 		}),
+		vscode.commands.registerCommand('gitview.openWorkingFile', async (node: WorkingFileNode) => {
+			if (!node || node.kind !== 'workingFile' || node.file.status === 'D') {
+				return;
+			}
+			const fileUri = vscode.Uri.file(path.join(node.repoPath, node.file.path));
+			await vscode.window.showTextDocument(fileUri);
+		}),
 		vscode.commands.registerCommand('gitview.stageFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
@@ -523,6 +532,9 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 			await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, node.diffTitle);
 		})
 	);
+
+	// Populate repositories, watchers, and the Activity Bar badge right after startup
+	void provider.getChildren();
 
 	return { provider, treeView, graphManager };
 }

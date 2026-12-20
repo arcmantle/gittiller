@@ -104,7 +104,22 @@ async function hasGitEntry(dir: string): Promise<boolean> {
 	}
 }
 
-async function scanDir(dir: string, depth: number, maxDepth: number, found: Set<string>): Promise<void> {
+function isExcludedDir(root: string, dirPath: string, dirName: string, excludeSet: Set<string>): boolean {
+	if (IGNORED_DIRS.has(dirName) || excludeSet.has(dirName)) {
+		return true;
+	}
+	const rel = path.relative(root, dirPath).split(path.sep).join('/');
+	return excludeSet.has(rel);
+}
+
+async function scanDir(
+	root: string,
+	dir: string,
+	depth: number,
+	maxDepth: number,
+	excludeSet: Set<string>,
+	found: Set<string>
+): Promise<void> {
 	if (await hasGitEntry(dir)) {
 		found.add(path.resolve(dir));
 	}
@@ -119,8 +134,14 @@ async function scanDir(dir: string, depth: number, maxDepth: number, found: Set<
 	}
 	await Promise.all(
 		entries
-			.filter((entry) => entry.isDirectory() && !IGNORED_DIRS.has(entry.name))
-			.map((entry) => scanDir(path.join(dir, entry.name), depth + 1, maxDepth, found))
+			.filter((entry) => {
+				if (!entry.isDirectory()) {
+					return false;
+				}
+				const childPath = path.join(dir, entry.name);
+				return !isExcludedDir(root, childPath, entry.name, excludeSet);
+			})
+			.map((entry) => scanDir(root, path.join(dir, entry.name), depth + 1, maxDepth, excludeSet, found))
 	);
 }
 
@@ -178,9 +199,18 @@ export async function getRepoInfo(repoPath: string): Promise<RepoInfo> {
 	};
 }
 
-export async function discoverRepos(roots: string[], maxDepth = 3): Promise<RepoInfo[]> {
+export async function discoverRepos(
+	roots: string[],
+	maxDepth = 3,
+	excludePaths: string[] = []
+): Promise<RepoInfo[]> {
+	const excludeSet = new Set(
+		excludePaths
+			.map((p) => p.trim().replace(/^\/+|\/+$/g, ''))
+			.filter((p) => p.length > 0)
+	);
 	const found = new Set<string>();
-	await Promise.all(roots.map((root) => scanDir(root, 0, maxDepth, found)));
+	await Promise.all(roots.map((root) => scanDir(root, root, 0, maxDepth, excludeSet, found)));
 	const sortedPaths = Array.from(found).sort((a, b) => a.localeCompare(b));
 	return Promise.all(sortedPaths.map((repoPath) => getRepoInfo(repoPath)));
 }
@@ -462,8 +492,20 @@ export async function checkoutBranch(repoPath: string, branch: BranchInfo): Prom
 	}
 }
 
-export async function createBranch(repoPath: string, name: string): Promise<void> {
-	await runGit(repoPath, ['checkout', '-b', name]);
+export async function createBranch(
+	repoPath: string,
+	name: string,
+	startPoint?: string
+): Promise<void> {
+	const args = ['checkout', '-b', name];
+	if (startPoint) {
+		args.push(startPoint);
+	}
+	await runGit(repoPath, args);
+}
+
+export async function checkoutRef(repoPath: string, ref: string): Promise<void> {
+	await runGit(repoPath, ['checkout', ref]);
 }
 
 export async function deleteBranch(repoPath: string, name: string, force = false): Promise<void> {
