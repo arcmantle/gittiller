@@ -1,6 +1,6 @@
 {
-	"name": "gitgittiller",
-	"displayName": "GitGitTiller",
+	"name": "gittiller",
+	"displayName": "GitTiller",
 	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
 	"version": "0.1.0",
 	"publisher": "arcmantle",

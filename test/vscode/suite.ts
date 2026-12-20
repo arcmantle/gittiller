@@ -13,8 +13,8 @@ import type {
 } from '../../src/treeProvider';
 
 export async function run(): Promise<void> {
-	const ext = vscode.extensions.getExtension<GitTillerApi>('arcmantle.gitgittiller');
-	assert.ok(ext, 'Extension arcmantle.gitgittiller must be installed in Extension Development Host');
+	const ext = vscode.extensions.getExtension<GitTillerApi>('arcmantle.gittiller');
+	assert.ok(ext, 'Extension arcmantle.gittiller must be installed in Extension Development Host');
 
 	// Focusing the view should activate the extension automatically
 	await vscode.commands.executeCommand('gittiller.repositories.focus');
