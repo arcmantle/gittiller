@@ -8,6 +8,7 @@ test-repos/**
 dist/test/**
 **/*.map
 *.vsix
+media/icon.svg
 .gitignore
 bun.lock
 tsconfig.json

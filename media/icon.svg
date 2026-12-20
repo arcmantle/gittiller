@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#132645"/>
+      <stop offset="55%" stop-color="#0D192E"/>
+      <stop offset="100%" stop-color="#08101F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#10B981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#08101F" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="50%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="mainBranch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="sideBranch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded tile background -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#glow)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="50.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- Ship's helm outer handles (8 radial spokes extending from the wheel) -->
+  <g stroke="url(#ringGrad)" stroke-width="11" stroke-linecap="round">
+    <!-- N, S, E, W -->
+    <line x1="128" y1="34" x2="128" y2="56"/>
+    <line x1="128" y1="200" x2="128" y2="222"/>
+    <line x1="34" y1="128" x2="56" y2="128"/>
+    <line x1="200" y1="128" x2="222" y2="128"/>
+    <!-- NE, NW, SE, SW -->
+    <line x1="194.5" y1="61.5" x2="178.9" y2="77.1"/>
+    <line x1="61.5" y1="61.5" x2="77.1" y2="77.1"/>
+    <line x1="194.5" y1="194.5" x2="178.9" y2="178.9"/>
+    <line x1="61.5" y1="194.5" x2="77.1" y2="178.9"/>
+  </g>
+
+  <!-- Subtle handle end caps -->
+  <g fill="#FDE68A">
+    <circle cx="128" cy="34" r="4"/>
+    <circle cx="128" cy="222" r="4"/>
+    <circle cx="34" cy="128" r="4"/>
+    <circle cx="222" cy="128" r="4"/>
+    <circle cx="194.5" cy="61.5" r="3.6"/>
+    <circle cx="61.5" cy="61.5" r="3.6"/>
+    <circle cx="194.5" cy="194.5" r="3.6"/>
+    <circle cx="61.5" cy="194.5" r="3.6"/>
+  </g>
+
+  <!-- Ship's helm outer ring -->
+  <circle cx="128" cy="128" r="72" fill="#0B1528" fill-opacity="0.72" stroke="url(#ringGrad)" stroke-width="11"/>
+  <circle cx="128" cy="128" r="61" fill="none" stroke="#38BDF8" stroke-opacity="0.18" stroke-width="2"/>
+
+  <!-- Git branch graph inside the helm -->
+  <!-- Side branch curve -->
+  <path d="M 106 164 C 106 132, 154 142, 154 108" fill="none" stroke="url(#sideBranch)" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- Main trunk line -->
+  <line x1="106" y1="90" x2="106" y2="166" stroke="url(#mainBranch)" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- Commit nodes -->
+  <!-- Top main commit -->
+  <circle cx="106" cy="90" r="14" fill="#0D192E" stroke="#67E8F9" stroke-width="7"/>
+  <circle cx="106" cy="90" r="5" fill="#E0F2FE"/>
+
+  <!-- Bottom base commit -->
+  <circle cx="106" cy="166" r="14" fill="#0D192E" stroke="#38BDF8" stroke-width="7"/>
+  <circle cx="106" cy="166" r="5" fill="#E0F2FE"/>
+
+  <!-- Side branch commit -->
+  <circle cx="154" cy="108" r="14" fill="#0D192E" stroke="#34D399" stroke-width="7"/>
+  <circle cx="154" cy="108" r="5" fill="#D1FAE5"/>
+</svg>

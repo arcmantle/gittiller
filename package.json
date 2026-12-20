@@ -4,6 +4,7 @@
 	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
 	"version": "0.1.0",
 	"publisher": "arcmantle",
+	"icon": "media/icon.png",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
