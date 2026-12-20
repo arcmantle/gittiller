@@ -13,8 +13,8 @@ import type {
 } from '../../src/treeProvider';
 
 export async function run(): Promise<void> {
-	const ext = vscode.extensions.getExtension<TillerApi>('arcmantle.tiller');
-	assert.ok(ext, 'Extension arcmantle.tiller must be installed in Extension Development Host');
+	const ext = vscode.extensions.getExtension<TillerApi>('arcmantle.tiller-git');
+	assert.ok(ext, 'Extension arcmantle.tiller-git must be installed in Extension Development Host');
 
 	// Focusing the view should activate the extension automatically
 	await vscode.commands.executeCommand('tiller.repositories.focus');

@@ -1,6 +1,6 @@
 {
-	"name": "tiller",
-	"displayName": "Tiller",
+	"name": "tiller-git",
+	"displayName": "Tiller Git",
 	"description": "Lightweight VS Code panel for workspace Git repositories, commits, branches, tags, and stashes.",
 	"version": "0.1.0",
 	"publisher": "arcmantle",
