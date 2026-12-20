@@ -22,6 +22,7 @@ export interface RepoInfo {
 	path: string;
 	branch: string;
 	isDirty: boolean;
+	changeCount: number;
 	ahead: number;
 	behind: number;
 }
@@ -137,13 +138,21 @@ export async function getRepoInfo(repoPath: string): Promise<RepoInfo> {
 		// Unborn or empty repository
 	}
 
-	let isDirty = false;
+	let changeCount = 0;
 	try {
-		const status = await runGit(repoPath, ['status', '--porcelain']);
-		isDirty = status.trim().length > 0;
+		const changes = await getWorkingTreeChanges(repoPath);
+		const uniquePaths = new Set<string>();
+		for (const f of changes.staged) {
+			uniquePaths.add(f.path);
+		}
+		for (const f of changes.unstaged) {
+			uniquePaths.add(f.path);
+		}
+		changeCount = uniquePaths.size;
 	} catch {
 		// Bare or no-checkout repository may not have a working tree
 	}
+	const isDirty = changeCount > 0;
 
 	let ahead = 0;
 	let behind = 0;
@@ -163,6 +172,7 @@ export async function getRepoInfo(repoPath: string): Promise<RepoInfo> {
 		path: repoPath,
 		branch,
 		isDirty,
+		changeCount,
 		ahead,
 		behind,
 	};
@@ -386,7 +396,7 @@ export async function getBranches(repoPath: string): Promise<BranchInfo[]> {
 					isRemote: (fullName ?? '').startsWith('refs/remotes/'),
 				};
 			})
-			.filter((b) => !b.name.endsWith('/HEAD'));
+			.filter((b) => !b.fullName.endsWith('/HEAD') && !b.name.endsWith('/HEAD'));
 	} catch {
 		return [];
 	}

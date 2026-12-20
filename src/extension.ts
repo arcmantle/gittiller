@@ -56,18 +56,35 @@ export function activate(context: vscode.ExtensionContext): GitViewApi {
 
 	let provider: GitViewTreeProvider;
 	let graphManager: CommitGraphManager;
+	let treeView: vscode.TreeView<import('./treeProvider').GitViewNode>;
+
+	const updateBadge = (repos: readonly import('./git').RepoInfo[]) => {
+		if (!treeView) {
+			return;
+		}
+		const totalChanges = repos.reduce((sum, r) => sum + r.changeCount, 0);
+		treeView.badge =
+			totalChanges > 0
+				? {
+						value: totalChanges,
+						tooltip: `${totalChanges} uncommitted ${totalChanges === 1 ? 'change' : 'changes'}`,
+					}
+				: undefined;
+	};
+
 	const repoWatcher = new RepoWatcher((repoPath) => {
 		void provider.refreshRepo(repoPath);
 		void graphManager.refreshRepo(repoPath);
 	}, log);
-	provider = new GitViewTreeProvider(log, (repoPaths) => {
-		void repoWatcher.syncRepos(repoPaths);
+	provider = new GitViewTreeProvider(log, (repos) => {
+		void repoWatcher.syncRepos(repos.map((r) => r.path));
+		updateBadge(repos);
 	});
 	graphManager = new CommitGraphManager(provider.cache);
 	const contentProvider = new GitViewContentProvider();
 	const decorationProvider = new GitViewDecorationProvider();
 
-	const treeView = vscode.window.createTreeView('gitview.repositories', {
+	treeView = vscode.window.createTreeView('gitview.repositories', {
 		treeDataProvider: provider,
 		showCollapseAll: true,
 	});

@@ -50,8 +50,15 @@ export async function run(): Promise<void> {
 		['local', 'remote']
 	);
 	const remoteScope = branchScopes.find((s) => s.scope === 'remote')!;
-	const remoteFolders = (await api.provider.getChildren(remoteScope)) as BranchFolderNode[];
-	const originFolder = remoteFolders.find((f) => f.kind === 'branchFolder' && f.folder.name === 'origin');
+	const remoteChildren = await api.provider.getChildren(remoteScope);
+	assert.strictEqual(
+		remoteChildren.some((n) => n.kind === 'branch' && n.branch.name === 'origin'),
+		false,
+		'Symbolic ref origin/HEAD must not appear as a branch named origin'
+	);
+	const originFolder = remoteChildren.find(
+		(f): f is BranchFolderNode => f.kind === 'branchFolder' && f.folder.name === 'origin'
+	);
 	assert.ok(originFolder, 'Expected origin remote folder under Remotes');
 	const originChildren = await api.provider.getChildren(originFolder);
 	assert.ok(
@@ -73,6 +80,8 @@ export async function run(): Promise<void> {
 	// Verify reveal works in the actual VS Code TreeView UI
 	await api.treeView.reveal(eyeShare, { expand: true, select: true });
 	assert.strictEqual(api.treeView.visible, true, 'GitView treeView must be visible after focus and reveal');
+	const expectedBadgeCount = rootNodes.reduce((sum, n) => sum + n.repo.changeCount, 0);
+	assert.strictEqual(api.treeView.badge?.value ?? 0, expectedBadgeCount, 'Activity Bar badge must match total uncommitted changes');
 	assert.strictEqual(api.treeView.selection.length, 1, 'Expected eye-share node to be selected in TreeView');
 	assert.strictEqual((api.treeView.selection[0] as RepoNode).repo.name, 'eye-share');
 

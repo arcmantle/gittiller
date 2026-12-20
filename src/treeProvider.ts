@@ -77,10 +77,14 @@ export class GroupNode extends vscode.TreeItem {
 		label: string,
 		icon: string,
 		colorId: string,
-		contextValue: string
+		contextValue: string,
+		description?: string
 	) {
 		super(label, vscode.TreeItemCollapsibleState.Collapsed);
 		this.id = `group:${repoPath}:${groupKind}`;
+		if (description) {
+			this.description = description;
+		}
 		this.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(colorId));
 		this.contextValue = contextValue;
 	}
@@ -325,7 +329,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 
 	constructor(
 		private readonly log: (message: string) => void,
-		private readonly onReposDiscovered?: (repoPaths: string[]) => void
+		private readonly onReposChanged?: (repos: RepoInfo[]) => void
 	) {}
 
 	getDiscoveredRepos(): RepoInfo[] {
@@ -369,6 +373,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 		const info = await getRepoInfo(repoPath);
 		repoNode.applyRepoInfo(info);
 		this.cache.prefetchRepo(repoPath, this.getCommitsPageSize());
+		this.onReposChanged?.(this.getDiscoveredRepos());
 		this._onDidChangeTreeData.fire(repoNode);
 	}
 
@@ -397,6 +402,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 				const folders = vscode.workspace.workspaceFolders ?? [];
 				this.log(`getChildren(root): ${folders.length} workspace folder(s)`);
 				if (folders.length === 0) {
+					this.onReposChanged?.([]);
 					this.repoNodes.clear();
 					return [];
 				}
@@ -428,7 +434,7 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 						this.repoNodes.delete(existingPath);
 					}
 				}
-				this.onReposDiscovered?.(repos.map((r) => r.path));
+				this.onReposChanged?.(repos);
 				return nodes;
 			}
 
@@ -442,7 +448,8 @@ export class GitViewTreeProvider implements vscode.TreeDataProvider<GitViewNode>
 						'Changes',
 						'diff',
 						'gitDecoration.modifiedResourceForeground',
-						'changesGroup'
+						'changesGroup',
+						element.repo.changeCount > 0 ? String(element.repo.changeCount) : undefined
 					),
 					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'charts.blue', 'commitsGroup'),
 					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'charts.green', 'branchesGroup'),
