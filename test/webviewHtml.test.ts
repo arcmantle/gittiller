@@ -5,7 +5,7 @@ mock.module('vscode', () => ({
 }));
 
 const { renderGraphHtml } = await import('../src/graphPanel');
-const { renderCommitViewHtml } = await import('../src/commitViewProvider');
+const { renderChangesViewHtml } = await import('../src/changesViewProvider');
 
 function extractScript(html: string): string {
 	const match = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/);
@@ -64,25 +64,11 @@ describe('webview HTML and inline scripts', () => {
 		expect(() => new Function(script)).not.toThrow();
 	});
 
-	it('renders valid Commit sidebar HTML with unique IDs and syntactically valid JS', () => {
-		const html = renderCommitViewHtml('https://test.vscode-cdn.net');
+	it('renders valid Changes sidebar HTML with unique IDs and syntactically valid JS', () => {
+		const html = renderChangesViewHtml('https://test.vscode-cdn.net');
 		const ids = collectIds(html);
 		expect(new Set(ids).size).toBe(ids.length);
-
-		for (const requiredId of [
-			'repoSelect',
-			'statusLine',
-			'messageInput',
-			'commitBtn',
-			'commitPushBtn',
-			'stageAllBtn',
-			'pushBtn',
-			'pullBtn',
-			'fetchBtn',
-			'feedback',
-		]) {
-			expect(ids).toContain(requiredId);
-		}
+		expect(ids).toContain('root');
 
 		const script = extractScript(html);
 		expect(() => new Function(script)).not.toThrow();

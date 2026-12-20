@@ -31,9 +31,10 @@
 		"views": {
 			"gittiller": [
 				{
-					"id": "gittiller.commit",
-					"name": "Commit",
-					"type": "webview"
+					"id": "gittiller.changes",
+					"name": "Changes",
+					"type": "webview",
+					"icon": "media/gittiller.svg"
 				},
 				{
 					"id": "gittiller.repositories",
@@ -284,7 +285,7 @@
 			"view/title": [
 				{
 					"command": "gittiller.refresh",
-					"when": "view == gittiller.repositories",
+					"when": "view == gittiller.repositories || view == gittiller.changes",
 					"group": "navigation"
 				}
 			],

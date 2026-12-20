@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { CommitViewProvider } from './commitViewProvider';
+import { ChangesViewProvider, openWorkingFileDiff } from './changesViewProvider';
 import {
 	buildGitTillerUri,
 	GITTILLER_SCHEME,
@@ -72,7 +72,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 				: undefined;
 	};
 
-	let commitViewProvider: CommitViewProvider;
+	let changesViewProvider: ChangesViewProvider;
 	const repoWatcher = new RepoWatcher((repoPath) => {
 		void provider.refreshRepo(repoPath);
 		void graphManager.refreshRepo(repoPath);
@@ -80,14 +80,27 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 	provider = new GitTillerTreeProvider(log, (repos) => {
 		void repoWatcher.syncRepos(repos.map((r) => r.path));
 		updateBadge(repos);
-		commitViewProvider?.setRepos(repos);
+		changesViewProvider?.setRepos(repos);
 	});
 	graphManager = new CommitGraphManager(provider.cache, (repoPath) =>
 		provider.refreshRepo(repoPath)
 	);
-	commitViewProvider = new CommitViewProvider(provider.cache, async (repoPath) => {
-		await provider.refreshRepo(repoPath);
-		await graphManager.refreshRepo(repoPath);
+	changesViewProvider = new ChangesViewProvider(provider.cache, {
+		onRepoMutated: async (repoPath) => {
+			await provider.refreshRepo(repoPath);
+			await graphManager.refreshRepo(repoPath);
+		},
+		onRefreshAll: () => provider.refresh(),
+		onOpenGraph: async (repoPath, repoName) => {
+			await graphManager.open(repoPath, repoName);
+		},
+		onSwitchBranch: async (repoPath) => {
+			const repoInfo = provider.getDiscoveredRepos().find((r) => r.path === repoPath);
+			await vscode.commands.executeCommand(
+				'gittiller.switchBranch',
+				repoInfo ? new RepoNode(repoInfo) : undefined
+			);
+		},
 	});
 	const contentProvider = new GitTillerContentProvider();
 	const decorationProvider = new GitTillerDecorationProvider();
@@ -146,15 +159,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 		repoWatcher,
 		graphManager,
 		treeView,
-		vscode.window.registerWebviewViewProvider('gittiller.commit', commitViewProvider),
-		treeView.onDidChangeSelection((e) => {
-			const selected = e.selection[0];
-			if (!selected) {
-				return;
-			}
-			const repoPath = selected.kind === 'repo' ? selected.repo.path : selected.repoPath;
-			commitViewProvider.selectRepo(repoPath);
-		}),
+		vscode.window.registerWebviewViewProvider('gittiller.changes', changesViewProvider),
 		vscode.workspace.registerTextDocumentContentProvider(GITTILLER_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
@@ -323,32 +328,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
-			const fileName = path.basename(node.file.path);
-			const leftPath = node.file.previousPath ?? node.file.path;
-			if (node.file.staged) {
-				const leftUri = buildGitTillerUri(
-					node.repoPath,
-					node.file.status === 'A' ? '' : 'HEAD',
-					leftPath
-				);
-				const rightUri = buildGitTillerUri(
-					node.repoPath,
-					node.file.status === 'D' ? '' : 'INDEX',
-					node.file.path
-				);
-				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Staged)`);
-			} else {
-				const leftUri = buildGitTillerUri(
-					node.repoPath,
-					node.file.status === '?' ? '' : 'INDEX',
-					leftPath
-				);
-				const rightUri =
-					node.file.status === 'D'
-						? buildGitTillerUri(node.repoPath, '', node.file.path)
-						: vscode.Uri.file(path.join(node.repoPath, node.file.path));
-				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Working Tree)`);
-			}
+			await openWorkingFileDiff(node.repoPath, node.file);
 		}),
 		vscode.commands.registerCommand('gittiller.openWorkingFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile' || node.file.status === 'D') {
@@ -425,7 +405,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 		}),
 		vscode.commands.registerCommand('gittiller.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
-			await commitViewProvider.focus(target?.repoPath);
+			await changesViewProvider.focus(target?.repoPath);
 		}),
 		vscode.commands.registerCommand('gittiller.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
