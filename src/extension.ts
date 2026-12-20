@@ -1,11 +1,11 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
-	buildTillerUri,
-	TILLER_SCHEME,
-	TillerContentProvider,
+	buildGitTillerUri,
+	GITTILLER_SCHEME,
+	GitTillerContentProvider,
 } from './contentProvider';
-import { TillerDecorationProvider } from './decorationProvider';
+import { GitTillerDecorationProvider } from './decorationProvider';
 import { CommitGraphManager } from './graphPanel';
 import { RepoWatcher } from './repoWatcher';
 import {
@@ -31,7 +31,7 @@ import {
 	ChangedFileNode,
 	ChangeScopeNode,
 	CommitNode,
-	TillerTreeProvider,
+	GitTillerTreeProvider,
 	GroupNode,
 	LoadMoreCommitsNode,
 	RepoNode,
@@ -43,20 +43,20 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export interface TillerApi {
-	provider: TillerTreeProvider;
-	treeView: vscode.TreeView<import('./treeProvider').TillerNode>;
+export interface GitTillerApi {
+	provider: GitTillerTreeProvider;
+	treeView: vscode.TreeView<import('./treeProvider').GitTillerNode>;
 	graphManager: CommitGraphManager;
 }
 
-export function activate(context: vscode.ExtensionContext): TillerApi {
-	const output = vscode.window.createOutputChannel('Tiller');
+export function activate(context: vscode.ExtensionContext): GitTillerApi {
+	const output = vscode.window.createOutputChannel('GitTiller');
 	const log = (message: string) => output.appendLine(`[${new Date().toISOString()}] ${message}`);
-	log('Tiller activated');
+	log('GitTiller activated');
 
-	let provider: TillerTreeProvider;
+	let provider: GitTillerTreeProvider;
 	let graphManager: CommitGraphManager;
-	let treeView: vscode.TreeView<import('./treeProvider').TillerNode>;
+	let treeView: vscode.TreeView<import('./treeProvider').GitTillerNode>;
 
 	const updateBadge = (repos: readonly import('./git').RepoInfo[]) => {
 		if (!treeView) {
@@ -76,17 +76,17 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 		void provider.refreshRepo(repoPath);
 		void graphManager.refreshRepo(repoPath);
 	}, log);
-	provider = new TillerTreeProvider(log, (repos) => {
+	provider = new GitTillerTreeProvider(log, (repos) => {
 		void repoWatcher.syncRepos(repos.map((r) => r.path));
 		updateBadge(repos);
 	});
 	graphManager = new CommitGraphManager(provider.cache, (repoPath) =>
 		provider.refreshRepo(repoPath)
 	);
-	const contentProvider = new TillerContentProvider();
-	const decorationProvider = new TillerDecorationProvider();
+	const contentProvider = new GitTillerContentProvider();
+	const decorationProvider = new GitTillerDecorationProvider();
 
-	treeView = vscode.window.createTreeView('tiller.repositories', {
+	treeView = vscode.window.createTreeView('gittiller.repositories', {
 		treeDataProvider: provider,
 		showCollapseAll: true,
 	});
@@ -140,7 +140,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 		repoWatcher,
 		graphManager,
 		treeView,
-		vscode.workspace.registerTextDocumentContentProvider(TILLER_SCHEME, contentProvider),
+		vscode.workspace.registerTextDocumentContentProvider(GITTILLER_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
 		vscode.workspace.onDidSaveTextDocument((doc) => refreshUris([doc.uri])),
@@ -150,24 +150,24 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 			refreshUris(e.files.flatMap((f) => [f.oldUri, f.newUri]))
 		),
 		vscode.workspace.onDidChangeConfiguration((e) => {
-			if (e.affectsConfiguration('tiller')) {
+			if (e.affectsConfiguration('gittiller')) {
 				provider.refresh();
 			}
 		}),
-		vscode.commands.registerCommand('tiller.refresh', () => provider.refresh()),
-		vscode.commands.registerCommand('tiller.openCommitGraph', async (node?: RepoNode | GroupNode) => {
+		vscode.commands.registerCommand('gittiller.refresh', () => provider.refresh()),
+		vscode.commands.registerCommand('gittiller.openCommitGraph', async (node?: RepoNode | GroupNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
 			}
 			await graphManager.open(target.repoPath, target.repoName);
 		}),
-		vscode.commands.registerCommand('tiller.loadMoreCommits', (node: LoadMoreCommitsNode) => {
+		vscode.commands.registerCommand('gittiller.loadMoreCommits', (node: LoadMoreCommitsNode) => {
 			if (node && node.kind === 'loadMoreCommits') {
 				provider.loadMoreCommits(node);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.switchBranch', async (node?: RepoNode | GroupNode) => {
+		vscode.commands.registerCommand('gittiller.switchBranch', async (node?: RepoNode | GroupNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -196,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Switch branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.checkoutBranch', async (node: BranchNode) => {
+		vscode.commands.registerCommand('gittiller.checkoutBranch', async (node: BranchNode) => {
 			if (!node || node.kind !== 'branch') {
 				return;
 			}
@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Checkout failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.createBranch', async (node: GroupNode) => {
+		vscode.commands.registerCommand('gittiller.createBranch', async (node: GroupNode) => {
 			if (!node || node.kind !== 'group') {
 				return;
 			}
@@ -225,7 +225,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Create branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.deleteBranch', async (node: BranchNode) => {
+		vscode.commands.registerCommand('gittiller.deleteBranch', async (node: BranchNode) => {
 			if (!node || node.kind !== 'branch' || node.branch.isRemote) {
 				return;
 			}
@@ -245,7 +245,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Delete branch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.stashPush', async (node: GroupNode) => {
+		vscode.commands.registerCommand('gittiller.stashPush', async (node: GroupNode) => {
 			if (!node || node.kind !== 'group') {
 				return;
 			}
@@ -263,7 +263,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.stashApply', async (node: StashNode) => {
+		vscode.commands.registerCommand('gittiller.stashApply', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -274,7 +274,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Apply stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.stashPop', async (node: StashNode) => {
+		vscode.commands.registerCommand('gittiller.stashPop', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -285,7 +285,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Pop stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.stashDrop', async (node: StashNode) => {
+		vscode.commands.registerCommand('gittiller.stashDrop', async (node: StashNode) => {
 			if (!node || node.kind !== 'stash') {
 				return;
 			}
@@ -304,45 +304,45 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Drop stash failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.openWorkingFileDiff', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('gittiller.openWorkingFileDiff', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
 			const fileName = path.basename(node.file.path);
 			const leftPath = node.file.previousPath ?? node.file.path;
 			if (node.file.staged) {
-				const leftUri = buildTillerUri(
+				const leftUri = buildGitTillerUri(
 					node.repoPath,
 					node.file.status === 'A' ? '' : 'HEAD',
 					leftPath
 				);
-				const rightUri = buildTillerUri(
+				const rightUri = buildGitTillerUri(
 					node.repoPath,
 					node.file.status === 'D' ? '' : 'INDEX',
 					node.file.path
 				);
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Staged)`);
 			} else {
-				const leftUri = buildTillerUri(
+				const leftUri = buildGitTillerUri(
 					node.repoPath,
 					node.file.status === '?' ? '' : 'INDEX',
 					leftPath
 				);
 				const rightUri =
 					node.file.status === 'D'
-						? buildTillerUri(node.repoPath, '', node.file.path)
+						? buildGitTillerUri(node.repoPath, '', node.file.path)
 						: vscode.Uri.file(path.join(node.repoPath, node.file.path));
 				await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, `${fileName} (Working Tree)`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.openWorkingFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('gittiller.openWorkingFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile' || node.file.status === 'D') {
 				return;
 			}
 			const fileUri = vscode.Uri.file(path.join(node.repoPath, node.file.path));
 			await vscode.window.showTextDocument(fileUri);
 		}),
-		vscode.commands.registerCommand('tiller.stageFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('gittiller.stageFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
@@ -353,7 +353,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Stage failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.stageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.stageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -365,7 +365,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Stage all failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.unstageFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('gittiller.unstageFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile') {
 				return;
 			}
@@ -376,7 +376,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Unstage failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.unstageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.unstageAll', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -388,7 +388,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Unstage all failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.discardFile', async (node: WorkingFileNode) => {
+		vscode.commands.registerCommand('gittiller.discardFile', async (node: WorkingFileNode) => {
 			if (!node || node.kind !== 'workingFile' || node.file.staged) {
 				return;
 			}
@@ -408,7 +408,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Discard failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -450,7 +450,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				vscode.window.showErrorMessage(`Commit failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -459,7 +459,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `Tiller: Pushing ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `GitTiller: Pushing ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await pushRepo(target.repoPath);
@@ -467,12 +467,12 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('Tiller: Push completed', 3000);
+				vscode.window.setStatusBarMessage('GitTiller: Push completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Push failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.pull', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.pull', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -481,7 +481,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `Tiller: Pulling ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `GitTiller: Pulling ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await pullRepo(target.repoPath);
@@ -489,12 +489,12 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('Tiller: Pull completed', 3000);
+				vscode.window.setStatusBarMessage('GitTiller: Pull completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Pull failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.fetch', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
+		vscode.commands.registerCommand('gittiller.fetch', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
 			if (!target) {
 				return;
@@ -503,7 +503,7 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				await vscode.window.withProgress(
 					{
 						location: vscode.ProgressLocation.Notification,
-						title: `Tiller: Fetching ${target.repoName ?? path.basename(target.repoPath)}...`,
+						title: `GitTiller: Fetching ${target.repoName ?? path.basename(target.repoPath)}...`,
 					},
 					async () => {
 						await fetchRepo(target.repoPath);
@@ -511,24 +511,24 @@ export function activate(context: vscode.ExtensionContext): TillerApi {
 				);
 				await provider.refreshRepo(target.repoPath);
 				await graphManager.refreshRepo(target.repoPath);
-				vscode.window.setStatusBarMessage('Tiller: Fetch completed', 3000);
+				vscode.window.setStatusBarMessage('GitTiller: Fetch completed', 3000);
 			} catch (error) {
 				vscode.window.showErrorMessage(`Fetch failed: ${errorMessage(error)}`);
 			}
 		}),
-		vscode.commands.registerCommand('tiller.copyCommitHash', async (node: CommitNode) => {
+		vscode.commands.registerCommand('gittiller.copyCommitHash', async (node: CommitNode) => {
 			if (!node || node.kind !== 'commit') {
 				return;
 			}
 			await vscode.env.clipboard.writeText(node.commit.hash);
 		}),
-		vscode.commands.registerCommand('tiller.openFileDiff', async (node: ChangedFileNode) => {
+		vscode.commands.registerCommand('gittiller.openFileDiff', async (node: ChangedFileNode) => {
 			if (!node || node.kind !== 'changedFile') {
 				return;
 			}
 			const leftPath = node.file.previousPath ?? node.file.path;
-			const leftUri = buildTillerUri(node.repoPath, node.baseRef, leftPath);
-			const rightUri = buildTillerUri(node.repoPath, node.targetRef, node.file.path);
+			const leftUri = buildGitTillerUri(node.repoPath, node.baseRef, leftPath);
+			const rightUri = buildGitTillerUri(node.repoPath, node.targetRef, node.file.path);
 			await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, node.diffTitle);
 		})
 	);

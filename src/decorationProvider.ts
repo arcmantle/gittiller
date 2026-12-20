@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 
-export const TILLER_DECO_SCHEME = 'tiller-deco';
+export const GITTILLER_DECO_SCHEME = 'gittiller-deco';
 
 export function buildRepoDecoUri(repoPath: string, isDirty: boolean): vscode.Uri | undefined {
 	if (!isDirty) {
 		return undefined;
 	}
 	return vscode.Uri.from({
-		scheme: TILLER_DECO_SCHEME,
+		scheme: GITTILLER_DECO_SCHEME,
 		authority: 'repo',
 		path: repoPath,
 		query: 'dirty=1',
@@ -23,7 +23,7 @@ export function buildBranchDecoUri(
 		return undefined;
 	}
 	return vscode.Uri.from({
-		scheme: TILLER_DECO_SCHEME,
+		scheme: GITTILLER_DECO_SCHEME,
 		authority: 'branch',
 		path: `${repoPath}/${branchName}`,
 		query: 'current=1',
@@ -37,16 +37,16 @@ export function buildFileDecoUri(
 	status: string
 ): vscode.Uri {
 	return vscode.Uri.from({
-		scheme: TILLER_DECO_SCHEME,
+		scheme: GITTILLER_DECO_SCHEME,
 		authority: 'file',
 		path: `${repoPath}/${ref}/${filePath}`,
 		query: `status=${encodeURIComponent(status)}`,
 	});
 }
 
-export class TillerDecorationProvider implements vscode.FileDecorationProvider {
+export class GitTillerDecorationProvider implements vscode.FileDecorationProvider {
 	provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
-		if (uri.scheme !== TILLER_DECO_SCHEME) {
+		if (uri.scheme !== GITTILLER_DECO_SCHEME) {
 			return undefined;
 		}
 		const params = new URLSearchParams(uri.query);

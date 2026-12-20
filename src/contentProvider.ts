@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 import { getFileContentAtRef } from './git';
 
-export const TILLER_SCHEME = 'tiller';
+export const GITTILLER_SCHEME = 'gittiller';
 
-export function buildTillerUri(repoPath: string, ref: string, filePath: string): vscode.Uri {
+export function buildGitTillerUri(repoPath: string, ref: string, filePath: string): vscode.Uri {
 	const query = new URLSearchParams({
 		repo: repoPath,
 		ref,
@@ -11,13 +11,13 @@ export function buildTillerUri(repoPath: string, ref: string, filePath: string):
 	}).toString();
 
 	return vscode.Uri.from({
-		scheme: TILLER_SCHEME,
+		scheme: GITTILLER_SCHEME,
 		path: `/${filePath}`,
 		query,
 	});
 }
 
-export class TillerContentProvider implements vscode.TextDocumentContentProvider {
+export class GitTillerContentProvider implements vscode.TextDocumentContentProvider {
 	async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
 		const params = new URLSearchParams(uri.query);
 		const repoPath = params.get('repo') ?? '';
