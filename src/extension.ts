@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { CommitViewProvider } from './commitViewProvider';
 import {
 	buildGitTillerUri,
 	GITTILLER_SCHEME,
@@ -10,7 +11,6 @@ import { CommitGraphManager } from './graphPanel';
 import { RepoWatcher } from './repoWatcher';
 import {
 	checkoutBranch,
-	commitChanges,
 	createBranch,
 	deleteBranch,
 	discardFile,
@@ -72,6 +72,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 				: undefined;
 	};
 
+	let commitViewProvider: CommitViewProvider;
 	const repoWatcher = new RepoWatcher((repoPath) => {
 		void provider.refreshRepo(repoPath);
 		void graphManager.refreshRepo(repoPath);
@@ -79,10 +80,15 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 	provider = new GitTillerTreeProvider(log, (repos) => {
 		void repoWatcher.syncRepos(repos.map((r) => r.path));
 		updateBadge(repos);
+		commitViewProvider?.setRepos(repos);
 	});
 	graphManager = new CommitGraphManager(provider.cache, (repoPath) =>
 		provider.refreshRepo(repoPath)
 	);
+	commitViewProvider = new CommitViewProvider(provider.cache, async (repoPath) => {
+		await provider.refreshRepo(repoPath);
+		await graphManager.refreshRepo(repoPath);
+	});
 	const contentProvider = new GitTillerContentProvider();
 	const decorationProvider = new GitTillerDecorationProvider();
 
@@ -140,6 +146,15 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 		repoWatcher,
 		graphManager,
 		treeView,
+		vscode.window.registerWebviewViewProvider('gittiller.commit', commitViewProvider),
+		treeView.onDidChangeSelection((e) => {
+			const selected = e.selection[0];
+			if (!selected) {
+				return;
+			}
+			const repoPath = selected.kind === 'repo' ? selected.repo.path : selected.repoPath;
+			commitViewProvider.selectRepo(repoPath);
+		}),
 		vscode.workspace.registerTextDocumentContentProvider(GITTILLER_SCHEME, contentProvider),
 		vscode.window.registerFileDecorationProvider(decorationProvider),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => provider.refresh()),
@@ -410,45 +425,7 @@ export function activate(context: vscode.ExtensionContext): GitTillerApi {
 		}),
 		vscode.commands.registerCommand('gittiller.commit', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);
-			if (!target) {
-				return;
-			}
-			const changes = await provider.cache.getWorkingTreeChanges(target.repoPath);
-			if (changes.staged.length === 0) {
-				if (changes.unstaged.length === 0) {
-					vscode.window.showInformationMessage('There are no changes to commit.');
-					return;
-				}
-				const choice = await vscode.window.showInformationMessage(
-					'There are no staged changes. Stage all changes and commit?',
-					{ modal: true },
-					'Stage All & Commit'
-				);
-				if (choice !== 'Stage All & Commit') {
-					return;
-				}
-				try {
-					await stageAll(target.repoPath);
-				} catch (error) {
-					vscode.window.showErrorMessage(`Stage all failed: ${errorMessage(error)}`);
-					return;
-				}
-			}
-
-			const message = await vscode.window.showInputBox({
-				prompt: 'Commit message',
-				placeHolder: 'Describe your changes...',
-			});
-			if (!message || !message.trim()) {
-				return;
-			}
-			try {
-				await commitChanges(target.repoPath, message.trim());
-				await provider.refreshRepo(target.repoPath);
-				await graphManager.refreshRepo(target.repoPath);
-			} catch (error) {
-				vscode.window.showErrorMessage(`Commit failed: ${errorMessage(error)}`);
-			}
+			await commitViewProvider.focus(target?.repoPath);
 		}),
 		vscode.commands.registerCommand('gittiller.push', async (node?: RepoNode | GroupNode | ChangeScopeNode) => {
 			const target = await pickRepoPath(node);

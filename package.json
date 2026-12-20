@@ -31,6 +31,11 @@
 		"views": {
 			"gittiller": [
 				{
+					"id": "gittiller.commit",
+					"name": "Commit",
+					"type": "webview"
+				},
+				{
 					"id": "gittiller.repositories",
 					"name": "Repositories",
 					"icon": "media/gittiller.svg"
@@ -396,7 +401,7 @@
 		"build": "bun build ./src/extension.ts --outdir dist --target node --external vscode --format cjs --sourcemap",
 		"build:test": "bun build ./test/vscode/suite.ts --outdir dist/test --target node --external vscode --format cjs --sourcemap",
 		"typecheck": "tsc --noEmit",
-		"test": "bun test test/git.test.ts test/branchTree.test.ts test/repoCache.test.ts test/commitGraph.test.ts",
+		"test": "bun test test/git.test.ts test/branchTree.test.ts test/repoCache.test.ts test/commitGraph.test.ts test/webviewHtml.test.ts",
 		"test:vscode": "bun run build && bun run build:test && bun run ./test/vscode/runTest.ts",
 		"package": "bun run build && ./node_modules/.bin/vsce package --no-dependencies -o gittiller.vsix",
 		"install:local": "bun run package && code --install-extension gittiller.vsix --force"

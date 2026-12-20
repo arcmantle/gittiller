@@ -8,6 +8,7 @@ import {
 	getStashes,
 	getStashFiles,
 	getTags,
+	getUnpushedCommits,
 	getWorkingTreeChanges,
 	StashInfo,
 	TagInfo,
@@ -20,6 +21,7 @@ interface RepoCacheEntry {
 	tags?: Promise<TagInfo[]>;
 	stashes?: Promise<StashInfo[]>;
 	commits: Map<string, { limit: number; promise: Promise<CommitInfo[]> }>;
+	unpushedCommits: Map<string, Promise<Set<string>>>;
 	commitFiles: Map<string, Promise<ChangedFileInfo[]>>;
 	stashFiles: Map<string, Promise<ChangedFileInfo[]>>;
 }
@@ -32,12 +34,24 @@ export class RepoCache {
 		if (!entry) {
 			entry = {
 				commits: new Map(),
+				unpushedCommits: new Map(),
 				commitFiles: new Map(),
 				stashFiles: new Map(),
 			};
 			this.entries.set(repoPath, entry);
 		}
 		return entry;
+	}
+
+	getUnpushedCommits(repoPath: string, ref?: string): Promise<Set<string>> {
+		const entry = this.getEntry(repoPath);
+		const key = ref ?? 'HEAD';
+		let promise = entry.unpushedCommits.get(key);
+		if (!promise) {
+			promise = getUnpushedCommits(repoPath, ref);
+			entry.unpushedCommits.set(key, promise);
+		}
+		return promise;
 	}
 
 	getWorkingTreeChanges(repoPath: string): Promise<WorkingTreeChanges> {
@@ -107,6 +121,7 @@ export class RepoCache {
 	prefetchRepo(repoPath: string, commitsPageSize: number): void {
 		void this.getWorkingTreeChanges(repoPath);
 		void this.getCommits(repoPath, commitsPageSize + 1);
+		void this.getUnpushedCommits(repoPath);
 		void this.getBranches(repoPath);
 		void this.getTags(repoPath);
 		void this.getStashes(repoPath);
@@ -122,6 +137,7 @@ export class RepoCache {
 		entry.tags = undefined;
 		entry.stashes = undefined;
 		entry.commits.clear();
+		entry.unpushedCommits.clear();
 		entry.stashFiles.clear();
 		// Keep entry.commitFiles because commit trees are immutable.
 	}

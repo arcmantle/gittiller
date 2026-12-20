@@ -736,3 +736,33 @@ export async function pullRepo(repoPath: string): Promise<string> {
 export async function fetchRepo(repoPath: string): Promise<string> {
 	return await runGit(repoPath, ['fetch', '--prune']);
 }
+
+export async function getUnpushedCommits(repoPath: string, ref?: string): Promise<Set<string>> {
+	const target = ref?.trim() || 'HEAD';
+	// Remote tracking refs are already on the remote
+	if (target.startsWith('refs/remotes/')) {
+		return new Set();
+	}
+	if (target !== 'HEAD') {
+		// Check if target is a remote branch (exists under refs/remotes/<target> and not refs/heads/<target>)
+		try {
+			await runGit(repoPath, ['show-ref', '--verify', '--quiet', `refs/heads/${target}`]);
+		} catch {
+			return new Set();
+		}
+	}
+
+	const upstreamRef = target === 'HEAD' ? '@{upstream}' : `${target}@{upstream}`;
+	try {
+		const output = await runGit(repoPath, ['rev-list', `${upstreamRef}..${target}`]);
+		return new Set(output.split('\n').map((s) => s.trim()).filter(Boolean));
+	} catch {
+		// No upstream configured: commits not reachable from any remote tracking ref
+		try {
+			const output = await runGit(repoPath, ['rev-list', target, '--not', '--remotes']);
+			return new Set(output.split('\n').map((s) => s.trim()).filter(Boolean));
+		} catch {
+			return new Set();
+		}
+	}
+}

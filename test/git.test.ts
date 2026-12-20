@@ -19,6 +19,7 @@ import {
 	getStashes,
 	getStashFiles,
 	getTags,
+	getUnpushedCommits,
 	getWorkingTreeChanges,
 	pushRepo,
 	runGit,
@@ -191,15 +192,18 @@ describe('gittiller git operations', () => {
 		expect((await getWorkingTreeChanges(repoDir)).staged).toHaveLength(0);
 		expect((await getWorkingTreeChanges(repoDir)).unstaged).toHaveLength(0);
 
-		// Ahead should be 1 before push, 0 after push
+		// Ahead should be 1 and commit should be marked unpushed before push, 0 after push
 		let info = await getRepoInfo(repoDir);
 		expect(info.ahead).toBe(1);
 		expect(info.behind).toBe(0);
+		const headHash = (await getCommits(repoDir, 1))[0].hash;
+		expect((await getUnpushedCommits(repoDir)).has(headHash)).toBe(true);
 
 		await pushRepo(repoDir);
 		info = await getRepoInfo(repoDir);
 		expect(info.ahead).toBe(0);
 		expect(info.behind).toBe(0);
+		expect((await getUnpushedCommits(repoDir)).size).toBe(0);
 	});
 
 	it('respects excludePaths in discoverRepos and supports createBranch/checkoutRef from commit', async () => {

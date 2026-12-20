@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { BranchTreeFolder, buildBranchTree } from './branchTree';
 import {
 	buildBranchDecoUri,
+	buildCommitDecoUri,
 	buildFileDecoUri,
 	buildRepoDecoUri,
 } from './decorationProvider';
@@ -95,12 +96,18 @@ export class CommitNode extends vscode.TreeItem {
 	constructor(
 		public readonly parent: GroupNode | BranchNode,
 		public readonly repoPath: string,
-		public readonly commit: CommitInfo
+		public readonly commit: CommitInfo,
+		public readonly isUnpushed = false
 	) {
 		super(commit.subject || '(no message)', vscode.TreeItemCollapsibleState.Collapsed);
-		this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
-		this.tooltip = `${commit.hash}\n${commit.subject}\n${commit.author} (${commit.relativeDate})`;
-		this.iconPath = new vscode.ThemeIcon('git-commit', new vscode.ThemeColor('charts.blue'));
+		const prefix = isUnpushed ? '↑ ' : '';
+		this.description = `${prefix}${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
+		this.tooltip = `${commit.hash}${isUnpushed ? ' (unpushed)' : ''}\n${commit.subject}\n${commit.author} (${commit.relativeDate})`;
+		this.iconPath = new vscode.ThemeIcon(
+			isUnpushed ? 'arrow-up' : 'git-commit',
+			new vscode.ThemeColor(isUnpushed ? 'charts.orange' : 'charts.blue')
+		);
+		this.resourceUri = buildCommitDecoUri(repoPath, commit.hash, isUnpushed);
 		this.contextValue = 'commit';
 	}
 }
@@ -452,7 +459,16 @@ export class GitTillerTreeProvider implements vscode.TreeDataProvider<GitTillerN
 						'changesGroup',
 						element.repo.changeCount > 0 ? String(element.repo.changeCount) : undefined
 					),
-					new GroupNode(element, element.repo.path, 'commits', 'Commits', 'history', 'charts.blue', 'commitsGroup'),
+					new GroupNode(
+						element,
+						element.repo.path,
+						'commits',
+						'Commits',
+						'history',
+						'charts.blue',
+						'commitsGroup',
+						element.repo.ahead > 0 ? `↑${element.repo.ahead}` : undefined
+					),
 					new GroupNode(element, element.repo.path, 'branches', 'Branches', 'git-branch', 'charts.green', 'branchesGroup'),
 					new GroupNode(element, element.repo.path, 'tags', 'Tags', 'tag', 'charts.yellow', 'tagsGroup'),
 					new GroupNode(element, element.repo.path, 'stashes', 'Stashes', 'archive', 'charts.purple', 'stashesGroup'),
@@ -552,10 +568,15 @@ export class GitTillerTreeProvider implements vscode.TreeDataProvider<GitTillerN
 		ref?: string
 	): Promise<GitTillerNode[]> {
 		const limit = this.commitLimits.get(this.commitLimitKey(repoPath, ref)) ?? this.getCommitsPageSize();
-		const commits = await this.cache.getCommits(repoPath, limit + 1, ref);
+		const [commits, unpushed] = await Promise.all([
+			this.cache.getCommits(repoPath, limit + 1, ref),
+			this.cache.getUnpushedCommits(repoPath, ref),
+		]);
 		const hasMore = commits.length > limit;
 		const visible = hasMore ? commits.slice(0, limit) : commits;
-		const nodes: GitTillerNode[] = visible.map((commit) => new CommitNode(parent, repoPath, commit));
+		const nodes: GitTillerNode[] = visible.map(
+			(commit) => new CommitNode(parent, repoPath, commit, unpushed.has(commit.hash))
+		);
 		if (hasMore) {
 			nodes.push(new LoadMoreCommitsNode(parent, repoPath, ref));
 		}

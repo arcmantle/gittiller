@@ -83,7 +83,7 @@ export class CommitGraphManager implements vscode.Disposable {
 			void this.handleMessage(state, msg);
 		});
 
-		panel.webview.html = renderHtml(panel.webview, name);
+		panel.webview.html = renderGraphHtml(panel.webview.cspSource, name);
 		return panel;
 	}
 
@@ -206,7 +206,7 @@ export class CommitGraphManager implements vscode.Disposable {
 	}
 
 	private async sendGraphData(state: PanelState): Promise<void> {
-		const [commitsRaw, branches] = await Promise.all([
+		const [commitsRaw, branches, unpushedSet] = await Promise.all([
 			getGraphCommits(state.repoPath, {
 				limit: state.limit + 1,
 				ref: state.ref || undefined,
@@ -216,6 +216,7 @@ export class CommitGraphManager implements vscode.Disposable {
 				sha: state.sha || undefined,
 			}),
 			this.cache.getBranches(state.repoPath),
+			this.cache.getUnpushedCommits(state.repoPath, state.ref || undefined),
 		]);
 
 		const hasMore = commitsRaw.length > state.limit;
@@ -231,6 +232,7 @@ export class CommitGraphManager implements vscode.Disposable {
 			since: state.since,
 			sha: state.sha,
 			hasMore,
+			unpushedHashes: Array.from(unpushedSet),
 			branches: branches.map((b) => ({
 				name: b.name,
 				isCurrent: b.isCurrent,
@@ -249,11 +251,11 @@ function escapeHtml(text: string): string {
 		.replace(/"/g, '&quot;');
 }
 
-function renderHtml(webview: vscode.Webview, repoName: string): string {
+export function renderGraphHtml(cspSource: string, repoName: string): string {
 	const nonce = crypto.randomBytes(16).toString('base64');
 	const csp = [
 		`default-src 'none'`,
-		`style-src ${webview.cspSource} 'unsafe-inline'`,
+		`style-src ${cspSource} 'unsafe-inline'`,
 		`script-src 'nonce-${nonce}'`,
 	].join('; ');
 
@@ -514,6 +516,11 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		color: #e3b341;
 		border: 1px solid rgba(210, 153, 34, 0.5);
 	}
+	.pill-unpushed {
+		background: rgba(249, 115, 22, 0.2);
+		color: #fb923c;
+		border: 1px solid rgba(249, 115, 22, 0.55);
+	}
 	.author-cell, .date-cell {
 		white-space: nowrap;
 		overflow: hidden;
@@ -673,10 +680,8 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 					<div class="header-cell">
 						Graph
 						<div class="col-resizer" data-resize="graph" title="Drag to resize Graph column (double-click to auto-fit)"></div>
-					</div>reateBranchBtn" title="Create branch from this commit">Create Branch...</button>
-				<button id="checkoutCommitBtn" title="Checkout this commit (detached HEAD)">Checkout</button>
-				<button id="copyShaBtn">Copy SHA</button>
-				<button id="closeDetailsBtn" title="Close (Esc)
+					</div>
+					<div class="header-cell">
 						Commit
 						<div class="col-resizer" data-resize="commit-author" title="Drag to resize Commit / Author columns"></div>
 					</div>
@@ -722,8 +727,10 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 		<div class="details" id="details">
 			<div class="details-header">
 				<span class="details-title" id="detailsTitle"></span>
+				<button id="createBranchBtn" title="Create branch from this commit">Create Branch...</button>
+				<button id="checkoutCommitBtn" title="Checkout this commit (detached HEAD)">Checkout</button>
 				<button id="copyShaBtn">Copy SHA</button>
-				<button id="closeDetailsBtn" title="Close">×</button>
+				<button id="closeDetailsBtn" title="Close (Esc)">×</button>
 			</div>
 			<div class="details-body" id="detailsBody">
 				<div class="meta-pane" id="metaPane"></div>
@@ -1014,9 +1021,11 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 				return;
 			}
 
+			const unpushedSet = new Set(data.unpushedHashes || []);
 			const frag = document.createDocumentFragment();
 			for (const row of currentRows) {
 				const c = row.commit;
+				const isUnpushed = unpushedSet.has(c.hash);
 				const el = document.createElement('div');
 				el.className = 'commit-row' + (selectedCommit && selectedCommit.hash === c.hash ? ' selected' : '');
 				el.dataset.hash = c.hash;
@@ -1028,10 +1037,17 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 				const subjectCell = document.createElement('div');
 				subjectCell.className = 'subject-cell';
 
-				if (c.refs && c.refs.length > 0) {
+				if ((c.refs && c.refs.length > 0) || isUnpushed) {
 					const refsEl = document.createElement('span');
 					refsEl.className = 'refs';
-					for (const ref of c.refs) {
+					if (isUnpushed) {
+						const pill = document.createElement('span');
+						pill.className = 'pill pill-unpushed';
+						pill.textContent = '↑ unpushed';
+						pill.title = 'Commit has not been pushed to upstream';
+						refsEl.appendChild(pill);
+					}
+					for (const ref of c.refs || []) {
 						const pill = document.createElement('span');
 						pill.className = 'pill pill-' + ref.kind;
 						pill.textContent = ref.name;
@@ -1154,7 +1170,8 @@ function renderHtml(webview: vscode.Webview, repoName: string): string {
 				filesPane.appendChild(item);
 			}
 		}
-updateFilterIndicators() {
+
+		function updateFilterIndicators() {
 			const hasCommit = filterCommit.value.trim().length > 0;
 			const hasAuthor = filterAuthor.value.trim().length > 0;
 			const hasDate = filterDate.value.length > 0;
@@ -1187,6 +1204,15 @@ updateFilterIndicators() {
 			filterTimer = setTimeout(applyFilter, 250);
 		}
 
+		function closeDetails() {
+			detailsResizer.classList.remove('open');
+			detailsEl.classList.remove('open');
+			selectedCommit = null;
+			for (const el of rowsEl.querySelectorAll('.commit-row.selected')) {
+				el.classList.remove('selected');
+			}
+		}
+
 		branchSelect.addEventListener('change', applyFilter);
 		filterDate.addEventListener('change', applyFilter);
 		filterCommit.addEventListener('input', scheduleFilter);
@@ -1204,15 +1230,9 @@ updateFilterIndicators() {
 		loadMoreBtn.addEventListener('click', () => vscode.postMessage({ type: 'loadMore' }));
 		copyShaBtn.addEventListener('click', () => {
 			if (selectedCommit) {
-		function closeDetails() {
-			detailsResizer.classList.remove('open');
-			detailsEl.classList.remove('open');
-			selectedCommit = null;
-			for (const el of rowsEl.querySelectorAll('.commit-row.selected')) {
-				el.classList.remove('selected');
+				vscode.postMessage({ type: 'copyHash', hash: selectedCommit.hash });
 			}
-		}
-
+		});
 		createBranchBtn.addEventListener('click', () => {
 			if (selectedCommit) {
 				vscode.postMessage({
@@ -1265,11 +1285,7 @@ updateFilterIndicators() {
 				selectCommit(nextCommit, nextEl);
 				if (nextEl) {
 					nextEl.scrollIntoView({ block: 'nearest' });
-				}click', () => {
-			detailsEl.classList.remove('open');
-			selectedCommit = null;
-			for (const el of rowsEl.querySelectorAll('.commit-row.selected')) {
-				el.classList.remove('selected');
+				}
 			}
 		});
 

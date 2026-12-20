@@ -30,6 +30,22 @@ export function buildBranchDecoUri(
 	});
 }
 
+export function buildCommitDecoUri(
+	repoPath: string,
+	hash: string,
+	isUnpushed: boolean
+): vscode.Uri | undefined {
+	if (!isUnpushed) {
+		return undefined;
+	}
+	return vscode.Uri.from({
+		scheme: GITTILLER_DECO_SCHEME,
+		authority: 'commit',
+		path: `${repoPath}/${hash}`,
+		query: 'unpushed=1',
+	});
+}
+
 export function buildFileDecoUri(
 	repoPath: string,
 	ref: string,
@@ -64,6 +80,14 @@ export class GitTillerDecorationProvider implements vscode.FileDecorationProvide
 				'✓',
 				'Current branch',
 				new vscode.ThemeColor('charts.green')
+			);
+		}
+
+		if (uri.authority === 'commit' && params.get('unpushed') === '1') {
+			return new vscode.FileDecoration(
+				'↑',
+				'Unpushed commit',
+				new vscode.ThemeColor('charts.orange')
 			);
 		}
 
