@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="12" cy="12" r="7.5" />
-  <line x1="12" y1="2.2" x2="12" y2="4.5" />
-  <line x1="12" y1="19.5" x2="12" y2="21.8" />
-  <line x1="2.2" y1="12" x2="4.5" y2="12" />
-  <line x1="19.5" y1="12" x2="21.8" y2="12" />
-  <line x1="5.1" y1="5.1" x2="6.7" y2="6.7" />
-  <line x1="18.9" y1="5.1" x2="17.3" y2="6.7" />
-  <line x1="5.1" y1="18.9" x2="6.7" y2="17.3" />
-  <line x1="18.9" y1="18.9" x2="17.3" y2="17.3" />
-  <line x1="9.8" y1="9.8" x2="9.8" y2="14.2" />
-  <path d="M9.8 14.2c0-2.1 4.4-1.6 4.4-3.6" />
-  <circle cx="9.8" cy="8.7" r="1.1" fill="currentColor" />
-  <circle cx="9.8" cy="15.3" r="1.1" fill="currentColor" />
-  <circle cx="14.2" cy="9.6" r="1.1" fill="currentColor" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="8.2" />
+  <line x1="12" y1="1.8" x2="12" y2="3.8" />
+  <line x1="12" y1="20.2" x2="12" y2="22.2" />
+  <line x1="1.8" y1="12" x2="3.8" y2="12" />
+  <line x1="20.2" y1="12" x2="22.2" y2="12" />
+  <line x1="4.8" y1="4.8" x2="6.2" y2="6.2" />
+  <line x1="19.2" y1="4.8" x2="17.8" y2="6.2" />
+  <line x1="4.8" y1="19.2" x2="6.2" y2="17.8" />
+  <line x1="19.2" y1="19.2" x2="17.8" y2="17.8" />
+  <line x1="10" y1="9.6" x2="10" y2="14.4" />
+  <path d="M10 14.4c0-2.1 4.2-1.7 4.2-3.7" />
+  <circle cx="10" cy="8.6" r="0.95" fill="currentColor" />
+  <circle cx="10" cy="15.4" r="0.95" fill="currentColor" />
+  <circle cx="14.2" cy="9.8" r="0.95" fill="currentColor" />
 </svg>
